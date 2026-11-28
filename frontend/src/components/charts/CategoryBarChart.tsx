@@ -42,7 +42,7 @@ export default function CategoryBarChart({ data, emptyMessage = 'No data yet.', 
             </div>
             <div className="h-5 flex-1 rounded-full bg-muted">
               <div
-                className="flex h-5 items-center justify-end rounded-full pr-2 transition-all duration-300"
+                className="dashboard-stage-bar flex h-5 items-center justify-end rounded-full pr-2 transition-all duration-300"
                 style={{ width: `${widthPct}%`, backgroundColor: datum.color || defaultColor, minWidth: datum.value > 0 ? '1.75rem' : 0 }}
               >
                 {datum.value > 0 && (

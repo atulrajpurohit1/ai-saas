@@ -78,8 +78,8 @@ export default function TrendAreaChart({ points, emptyMessage = 'No activity yet
           </g>
         ))}
 
-        <path d={areaPath} fill="url(#trend-area-fill)" stroke="none" />
-        <path d={linePath} fill="none" stroke={seriesColor} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        <path className="dashboard-trend-area" d={areaPath} fill="url(#trend-area-fill)" stroke="none" />
+        <path className="dashboard-trend-line" d={linePath} fill="none" stroke={seriesColor} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 
         {coords.map((c, i) => (
           <g key={c.label}>
