@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LogOut, X, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { LogOut, X, Search, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getBranding } from '@/lib/branding';
 import { cn } from '@/lib/utils';
@@ -23,8 +23,14 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
   const pathname = usePathname();
   const { user, logout, canAny } = useAuth();
   const navRef = useRef<HTMLElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string | null>(null);
+  const [navQuery, setNavQuery] = useState('');
+
+  useEffect(() => {
+    if (isOpen) searchRef.current?.focus({ preventScroll: true });
+  }, [isOpen]);
 
   useEffect(() => {
     getBranding()
@@ -39,6 +45,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
   }, []);
 
   const toggleCollapsed = () => {
+    setNavQuery('');
     onToggleCollapsed?.();
   };
 
@@ -50,6 +57,16 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
     // it to every signed-in user. canAny([]) is false, so it needs this guard.
     .map((group) => ({ ...group, links: group.links.filter((link) => link.permissions.length === 0 || canAny(link.permissions)) }))
     .filter((group) => group.links.length > 0);
+  const searchTerm = navQuery.trim().toLowerCase();
+  const filteredNavGroups = searchTerm
+    ? visibleNavGroups.map((group) => ({
+        ...group,
+        links: group.links.filter((link) =>
+          `${group.label} ${link.label}`.toLowerCase().includes(searchTerm),
+        ),
+      })).filter((group) => group.links.length > 0)
+    : visibleNavGroups;
+  const showDashboard = visibleDashboardLink && (!searchTerm || visibleDashboardLink.label.toLowerCase().includes(searchTerm));
   const links = [
     ...(visibleDashboardLink ? [visibleDashboardLink] : []),
     ...visibleNavGroups.flatMap((group) => group.links),
@@ -138,6 +155,8 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
 
   return (
     <aside
+      id="workspace-navigation"
+      aria-label="Workspace navigation"
       className={cn(
         'fixed left-0 top-0 z-50 flex h-dvh w-[min(18rem,calc(100vw-1.5rem))] flex-col border-r border-border bg-card transition-[transform,width] duration-200 lg:translate-x-0',
         collapsed ? 'lg:w-[4.5rem]' : 'lg:w-64',
@@ -203,18 +222,33 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
         </button>
       </div>
 
+      <div className={cn('px-3 pb-2', collapsed && 'lg:hidden')}>
+        <label className="relative block">
+          <span className="sr-only">Filter navigation</span>
+          <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input
+            ref={searchRef}
+            type="search"
+            value={navQuery}
+            onChange={(event) => setNavQuery(event.target.value)}
+            placeholder="Find a page…"
+            className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/50"
+          />
+        </label>
+      </div>
+
       <nav
         ref={navRef}
         onScroll={saveScrollPosition}
         className="sidebar-scroll flex-1 space-y-1 overflow-y-auto px-3 py-2"
       >
-        {visibleDashboardLink && (
+        {showDashboard && visibleDashboardLink && (
           <div className="mb-2">
             {renderLink(visibleDashboardLink)}
           </div>
         )}
 
-        {visibleNavGroups.map((group) => (
+        {filteredNavGroups.map((group) => (
           <div key={group.label} className="mb-2">
             <p className={cn(
               'px-3 pb-1.5 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
@@ -225,6 +259,9 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
             <div className="space-y-0.5">{group.links.map(renderLink)}</div>
           </div>
         ))}
+        {searchTerm && !showDashboard && filteredNavGroups.length === 0 && (
+          <p className="px-3 py-6 text-center text-sm text-muted-foreground">No pages match “{navQuery}”.</p>
+        )}
       </nav>
 
       <div className="hidden border-t border-border p-2 lg:block">

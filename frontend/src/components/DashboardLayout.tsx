@@ -69,7 +69,7 @@ function UserMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Account menu"
-        className="group flex items-center gap-2 rounded-lg py-1.5 pl-1.5 pr-2 transition hover:bg-black/[0.03] active:scale-95 motion-reduce:active:scale-100"
+        className="group flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 transition hover:bg-black/[0.03] active:scale-95 motion-reduce:active:scale-100"
       >
         <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary ring-1 ring-inset ring-primary/15 transition-shadow group-hover:ring-primary/40">
           {user?.name?.charAt(0) || 'U'}
@@ -119,11 +119,11 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const mobileMenuButton = useRef<HTMLButtonElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [planAction, setPlanAction] = useState<{ feature: string; service: ServiceModuleKey | null } | null>(null);
   const [companyName, setCompanyName] = useState<string | null>(null);
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
   // Mirrors the (⌘K | Ctrl+K) binding in CommandPalette. Resolved after mount
   // from the real platform so the hint matches the key the viewer presses,
   // rather than always showing the Mac glyph. Defaults to the Ctrl form so
@@ -135,6 +135,27 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
     setSidebarCollapsed(window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1');
     setIsMac(/mac|iphone|ipad|ipod/i.test(navigator.userAgent));
   }, []);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSidebarOpen(false);
+        mobileMenuButton.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [pathname]);
 
   const toggleSidebarCollapsed = () => {
     setSidebarCollapsed((current) => {
@@ -150,7 +171,6 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
     getBranding()
       .then((branding) => {
         setCompanyName(branding.company_name || null);
-        setLogoUrl(branding.logo_url || null);
       })
       .catch(() => {
         // Roles without branding.view just keep the tenant-name fallback below.
@@ -253,6 +273,9 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
   if (!user || isBlocked) return null;
 
   const firstName = user.name?.split(' ')[0] || user.email;
+  const currentPage = [DASHBOARD_LINK, ...NAV_GROUPS.flatMap((group) => group.links)]
+    .filter((link) => pathname === link.href || pathname.startsWith(`${link.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.label ?? 'Workspace';
   const headerSubtitle =
     user.role === 'finance'
       ? "Here's the latest across billing and collections."
@@ -260,6 +283,9 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
 
   return (
     <div className="min-h-dvh bg-background">
+      <a href="#main-content" className="sr-only fixed left-3 top-3 z-[60] rounded-lg bg-card px-4 py-2 font-semibold text-foreground shadow-lg focus:not-sr-only">
+        Skip to main content
+      </a>
       <div className="lg:hidden">
         {sidebarOpen && (
           <button
@@ -273,10 +299,13 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <button
+                ref={mobileMenuButton}
                 type="button"
                 onClick={() => setSidebarOpen(true)}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-card text-foreground transition hover:bg-muted active:scale-95 motion-reduce:active:scale-100"
                 aria-label="Open navigation"
+                aria-controls="workspace-navigation"
+                aria-expanded={sidebarOpen}
               >
                 <Menu size={22} />
               </button>
@@ -289,16 +318,11 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
                 <Search size={20} />
               </button>
             </div>
-            {logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={logoUrl} alt={companyName || BRAND_NAME} className="h-7 max-w-[120px] shrink-0 object-contain" />
-            ) : (
-              <BrandMark size="sm" showWordmark={false} className="shrink-0" />
-            )}
-            <div className="min-w-0 text-right">
-              <div className="truncate text-sm font-bold text-foreground">{companyName || user?.tenantName || BRAND_NAME}</div>
-              <div className="text-xs text-muted-foreground">{user.role === 'finance' ? 'Finance workspace' : 'Admin workspace'}</div>
+            <div className="min-w-0 flex-1 text-center">
+              <div className="truncate text-sm font-bold text-foreground">{currentPage}</div>
+              <div className="truncate text-xs text-muted-foreground">{companyName || user?.tenantName || BRAND_NAME}</div>
             </div>
+            <UserMenu />
           </div>
         </header>
       </div>
@@ -336,7 +360,7 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
           </div>
         </header>
 
-        <main onClickCapture={onPreviewClick} onSubmitCapture={onPreviewSubmit} className="min-w-0 px-3 py-4 pb-24 sm:px-6 sm:py-7 sm:pb-16 lg:px-8 lg:py-8">
+        <main id="main-content" tabIndex={-1} onClickCapture={onPreviewClick} onSubmitCapture={onPreviewSubmit} className="min-w-0 px-3 py-4 pb-24 outline-none sm:px-6 sm:py-7 sm:pb-16 lg:px-8 lg:py-8">
           <div className="mx-auto w-full max-w-7xl">
             {moduleLocked && requiredModule ? (
               <ModuleLockedState module={requiredModule} />

@@ -29,7 +29,7 @@ export default function PageHeader({ title, description, icon: Icon, actions }: 
         </h1>
         {description && <p className="mt-1 text-sm text-pretty text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">{actions}</div>}
+      {actions && <div className="grid w-full grid-cols-2 gap-2 [&>*]:min-w-0 [&>*]:justify-center [&>*:only-child]:col-span-2 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center">{actions}</div>}
     </div>
   );
 }

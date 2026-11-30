@@ -78,7 +78,7 @@ export default function Pagination({ page, pageCount, onPageChange, summary, cla
           aria-label="Previous page"
         >
           <ChevronLeft size={14} />
-          Previous
+          <span className="hidden min-[400px]:inline">Previous</span>
         </Button>
 
         {/* Numbered jumps - hidden on narrow screens where the arrows suffice. */}
@@ -117,7 +117,7 @@ export default function Pagination({ page, pageCount, onPageChange, summary, cla
           disabled={page >= pageCount}
           aria-label="Next page"
         >
-          Next
+          <span className="hidden min-[400px]:inline">Next</span>
           <ChevronRight size={14} />
         </Button>
         {/* Jump to the last page. */}

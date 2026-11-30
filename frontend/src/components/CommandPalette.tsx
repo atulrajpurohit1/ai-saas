@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, CornerDownLeft, Clock, Zap } from 'lucide-react';
+import { Search, X, CornerDownLeft, Clock, Zap } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/context/AuthContext';
 import { DASHBOARD_LINK, NAV_GROUPS, type NavLink } from '@/lib/nav-links';
@@ -56,6 +56,7 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
   const { recent, record } = useRecentPages();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -94,7 +95,7 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
 
     for (const group of NAV_GROUPS) {
       const items = group.links
-        .filter((link: NavLink) => (link.permissions.length === 0 || canAny(link.permissions)) && matches(link.label))
+        .filter((link: NavLink) => (link.permissions.length === 0 || canAny(link.permissions)) && (matches(link.label) || matches(group.label)))
         .map((link) => ({ key: link.href, label: link.label, href: link.href, icon: link.icon }));
       if (items.length === 0) continue;
       const existing = groups.find((g) => g.label === group.label);
@@ -153,6 +154,7 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
         <div className="flex items-center gap-3 border-b border-border px-4 py-3.5">
           <Search size={17} className="shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
+            ref={searchRef}
             autoFocus
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -172,11 +174,19 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
             aria-label="Search pages and actions"
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
+          {query && (
+            <button type="button" onClick={() => { setQuery(''); searchRef.current?.focus(); }} aria-label="Clear search" className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
           <kbd className="hidden shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground sm:inline">
             Esc
           </kbd>
         </div>
 
+        <div className="border-b border-border px-4 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+          {query.trim() ? `${flatItems.length} ${flatItems.length === 1 ? 'result' : 'results'}` : 'Choose a page or action'}
+        </div>
         <div ref={listRef} className="max-h-[60vh] overflow-y-auto p-2">
           {flatItems.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">
