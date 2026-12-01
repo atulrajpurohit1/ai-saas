@@ -30,7 +30,7 @@ export default function EmptyState({ icon: Icon, title, description, action, cla
         <p className="text-section-title text-balance">{title}</p>
         {description && <p className="text-sm text-balance text-muted-foreground">{description}</p>}
       </div>
-      {action && <div className="mt-1">{action}</div>}
+      {action && <div className="mt-2 w-full max-w-xs [&>*]:w-full sm:w-auto sm:[&>*]:w-auto">{action}</div>}
     </div>
   );
 }

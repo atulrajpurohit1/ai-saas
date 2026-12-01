@@ -172,10 +172,10 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
             }}
             placeholder="Search pages and actions…"
             aria-label="Search pages and actions"
-            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground sm:text-sm"
           />
           {query && (
-            <button type="button" onClick={() => { setQuery(''); searchRef.current?.focus(); }} aria-label="Clear search" className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+            <button type="button" onClick={() => { setQuery(''); searchRef.current?.focus(); }} aria-label="Clear search" className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground sm:size-8">
               <X size={16} aria-hidden="true" />
             </button>
           )}
@@ -184,7 +184,7 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
           </kbd>
         </div>
 
-        <div className="border-b border-border px-4 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+        <div className="border-b border-border px-4 py-2 text-sm text-muted-foreground" role="status" aria-live="polite">
           {query.trim() ? `${flatItems.length} ${flatItems.length === 1 ? 'result' : 'results'}` : 'Choose a page or action'}
         </div>
         <div ref={listRef} className="max-h-[60vh] overflow-y-auto p-2">
@@ -195,7 +195,7 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
           ) : (
             navGroups.map((group) => (
               <div key={group.label} className="mb-1">
-                <p className="flex items-center gap-1.5 px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
+                <p className="flex items-center gap-1.5 px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   {group.label === 'Quick actions' && <Zap size={11} aria-hidden="true" />}
                   {group.label}
                 </p>
@@ -212,7 +212,7 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
                       onClick={() => go(item)}
                       onMouseMove={() => setActiveIndex(index)}
                       className={cn(
-                        'group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
+                        'group flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
                         isActive ? 'bg-primary/8 text-primary' : 'text-foreground',
                       )}
                     >

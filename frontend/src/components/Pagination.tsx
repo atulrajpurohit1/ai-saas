@@ -47,7 +47,7 @@ export default function Pagination({ page, pageCount, onPageChange, summary, cla
         className,
       )}
     >
-      <p className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
+      <p className="text-sm tabular-nums text-muted-foreground" aria-live="polite">
         {summary ?? (
           <>
             Page <span className="font-semibold text-foreground">{page}</span> of {pageCount}
@@ -62,6 +62,7 @@ export default function Pagination({ page, pageCount, onPageChange, summary, cla
             type="button"
             variant="outline"
             size="icon-sm"
+            className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
             onClick={() => onPageChange(1)}
             disabled={page <= 1}
             aria-label="First page"
@@ -73,6 +74,7 @@ export default function Pagination({ page, pageCount, onPageChange, summary, cla
           type="button"
           variant="outline"
           size="sm"
+          className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
           aria-label="Previous page"
@@ -108,11 +110,15 @@ export default function Pagination({ page, pageCount, onPageChange, summary, cla
             ),
           )}
         </div>
+        <span className="min-w-16 text-center text-sm font-semibold tabular-nums text-foreground sm:hidden" aria-hidden="true">
+          {page} / {pageCount}
+        </span>
 
         <Button
           type="button"
           variant="outline"
           size="sm"
+          className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
           onClick={() => onPageChange(page + 1)}
           disabled={page >= pageCount}
           aria-label="Next page"
@@ -126,6 +132,7 @@ export default function Pagination({ page, pageCount, onPageChange, summary, cla
             type="button"
             variant="outline"
             size="icon-sm"
+            className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
             onClick={() => onPageChange(pageCount)}
             disabled={page >= pageCount}
             aria-label="Last page"

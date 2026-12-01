@@ -534,7 +534,7 @@ select.text-white {
   .responsive-table td[data-label]::before {
     content: attr(data-label);
     color: var(--muted-foreground);
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -892,6 +892,11 @@ option.bg-\[\#0f172a\] {
 .responsive-table tbody tr:hover,
 [data-slot='table'] tbody tr:hover {
   background: color-mix(in srgb, var(--muted) 65%, var(--card));
+}
+
+.responsive-table tbody tr:focus-within,
+[data-slot='table'] tbody tr:focus-within {
+  background: color-mix(in srgb, var(--info-wash) 70%, var(--card));
 }
 
 /* Most legacy action controls are hand-rolled buttons. Normalising only their

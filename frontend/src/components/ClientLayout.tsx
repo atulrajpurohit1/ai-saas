@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -14,6 +14,7 @@ import {
   FileText,
   Receipt,
   Umbrella,
+  MoreHorizontal,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import BrandMark from '@/components/BrandMark';
@@ -27,11 +28,30 @@ const menuItems = [
   { name: 'Insurance', icon: Umbrella, href: '/client/insurance' },
   { name: 'Profile', icon: User, href: '/client/profile' },
 ];
+const mobilePrimaryItems = menuItems.slice(0, 4);
 
 export default function ClientLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [menuOpen]);
 
   const handleLogout = () => {
     localStorage.removeItem('client_token');
@@ -41,6 +61,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
+  const moreActive = menuItems.slice(4).some((item) => isActive(item.href));
 
   const navLink = (item: (typeof menuItems)[number], onClick?: () => void) => {
     const active = isActive(item.href);
@@ -49,6 +70,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
         key={item.href}
         href={item.href}
         onClick={onClick}
+        aria-current={active ? 'page' : undefined}
         className={cn(
           'group relative flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
           active
@@ -102,10 +124,13 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
             <BrandMark subtitle="Client Portal" size="sm" />
           </Link>
           <button
+            ref={menuButtonRef}
             type="button"
             onClick={() => setMenuOpen(true)}
             className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-card text-foreground"
             aria-label="Open client navigation"
+            aria-expanded={menuOpen}
+            aria-controls="client-navigation-drawer"
           >
             <Menu size={22} />
           </button>
@@ -121,7 +146,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
             aria-label="Close navigation overlay"
             onClick={() => setMenuOpen(false)}
           />
-          <aside className="absolute right-0 top-0 flex h-dvh w-72 max-w-[85vw] flex-col border-l border-border bg-card p-4 shadow-lg">
+          <aside id="client-navigation-drawer" aria-label="Client navigation" className="absolute right-0 top-0 flex h-dvh w-72 max-w-[85vw] flex-col border-l border-border bg-card p-4 shadow-lg">
             <div className="mb-4 flex items-center justify-between gap-3">
               <BrandMark subtitle="Client Portal" size="sm" />
               <button
@@ -133,12 +158,12 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
                 <X size={20} />
               </button>
             </div>
-            <nav className="space-y-0.5">
+            <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
               {menuItems.map((item) => navLink(item, () => setMenuOpen(false)))}
             </nav>
             <button
               onClick={handleLogout}
-              className="mt-auto flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-error transition hover:bg-error-wash"
+              className="mt-3 flex min-h-11 items-center gap-3 rounded-lg border-t border-border px-3 py-2 text-sm font-medium text-error transition hover:bg-error-wash"
             >
               <LogOut size={18} />
               Sign Out
@@ -148,15 +173,16 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
       )}
 
       {/* Mobile bottom nav */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-7 border-t border-border bg-card/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur lg:hidden">
-        {menuItems.map((item) => {
+      <nav aria-label="Client quick navigation" className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-border bg-card/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur lg:hidden">
+        {mobilePrimaryItems.map((item) => {
           const active = isActive(item.href);
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold transition-colors',
+                'flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors',
                 active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
@@ -165,6 +191,20 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
             </Link>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMenuOpen(true)}
+          aria-label="More client pages"
+          aria-expanded={menuOpen}
+          aria-controls="client-navigation-drawer"
+          className={cn(
+            'flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors',
+            moreActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+          )}
+        >
+          <MoreHorizontal size={20} aria-hidden="true" />
+          More
+        </button>
       </nav>
 
       <main className="px-3 pb-28 pt-4 sm:px-6 sm:pb-16 sm:pt-7 lg:ml-64 lg:px-8 lg:py-8">

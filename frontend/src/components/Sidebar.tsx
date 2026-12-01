@@ -67,6 +67,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
       })).filter((group) => group.links.length > 0)
     : visibleNavGroups;
   const showDashboard = visibleDashboardLink && (!searchTerm || visibleDashboardLink.label.toLowerCase().includes(searchTerm));
+  const resultCount = (showDashboard ? 1 : 0) + filteredNavGroups.reduce((count, group) => count + group.links.length, 0);
   const links = [
     ...(visibleDashboardLink ? [visibleDashboardLink] : []),
     ...visibleNavGroups.flatMap((group) => group.links),
@@ -223,7 +224,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
       </div>
 
       <div className={cn('px-3 pb-2', collapsed && 'lg:hidden')}>
-        <label className="relative block">
+        <div className="relative">
           <span className="sr-only">Filter navigation</span>
           <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -232,9 +233,25 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
             value={navQuery}
             onChange={(event) => setNavQuery(event.target.value)}
             placeholder="Find a page…"
-            className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/50"
+            aria-label="Filter navigation"
+            className="h-11 w-full rounded-lg border border-border bg-background pl-9 pr-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/50"
           />
-        </label>
+          {navQuery && (
+            <button
+              type="button"
+              onClick={() => { setNavQuery(''); searchRef.current?.focus(); }}
+              aria-label="Clear navigation search"
+              className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {searchTerm && (
+          <p className="px-1 pt-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+            {resultCount} {resultCount === 1 ? 'page' : 'pages'} found
+          </p>
+        )}
       </div>
 
       <nav
