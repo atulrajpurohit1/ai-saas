@@ -44,6 +44,7 @@ function UserMenu() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -51,7 +52,10 @@ function UserMenu() {
       if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener('mousedown', onClick);
     document.addEventListener('keydown', onKeyDown);
@@ -64,9 +68,9 @@ function UserMenu() {
   return (
     <div className="relative" ref={ref}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Account menu"
         className="group flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 transition hover:bg-black/[0.03] active:scale-95 motion-reduce:active:scale-100"
@@ -129,6 +133,10 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
   // rather than always showing the Mac glyph. Defaults to the Ctrl form so
   // SSR and the first paint agree (no hydration mismatch).
   const [isMac, setIsMac] = useState(false);
+  const closeMobileNavigation = () => {
+    setSidebarOpen(false);
+    window.requestAnimationFrame(() => mobileMenuButton.current?.focus());
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -292,7 +300,7 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
             type="button"
             aria-label="Close navigation overlay"
             className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm"
-            onClick={() => setSidebarOpen(false)}
+            onClick={closeMobileNavigation}
           />
         )}
         <header className="sticky top-0 z-30 border-b border-border bg-card/95 px-3 py-3 backdrop-blur sm:px-4">
@@ -329,7 +337,7 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
 
       <Sidebar
         isOpen={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
+        onClose={closeMobileNavigation}
         collapsed={sidebarCollapsed}
         onToggleCollapsed={toggleSidebarCollapsed}
       />

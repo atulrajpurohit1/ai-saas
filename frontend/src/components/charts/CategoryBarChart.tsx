@@ -40,15 +40,12 @@ export default function CategoryBarChart({ data, emptyMessage = 'No data yet.', 
             <div className="w-28 shrink-0 truncate text-xs font-semibold text-foreground sm:w-36" title={datum.label}>
               {datum.label}
             </div>
-            <div className="h-5 flex-1 rounded-full bg-muted">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <div
-                className="dashboard-stage-bar flex h-5 items-center justify-end rounded-full pr-2 transition-all duration-300"
-                style={{ width: `${widthPct}%`, backgroundColor: datum.color || defaultColor, minWidth: datum.value > 0 ? '1.75rem' : 0 }}
-              >
-                {datum.value > 0 && (
-                  <span className="text-xs font-bold text-white">{datum.value}</span>
-                )}
-              </div>
+                className="h-5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
+                aria-hidden="true"
+              ><div className="dashboard-stage-bar h-full rounded-full transition-all duration-300" style={{ width: `${widthPct}%`, backgroundColor: datum.color || defaultColor }} /></div>
+              <span className="w-8 shrink-0 text-right text-xs font-bold tabular-nums text-foreground">{datum.value}</span>
             </div>
           </div>
         );

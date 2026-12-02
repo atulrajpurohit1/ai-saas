@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useAuth } from '@/context/AuthContext';
@@ -12,6 +12,7 @@ import TrendAreaChart from '@/components/charts/TrendAreaChart';
 import CategoryBarChart from '@/components/charts/CategoryBarChart';
 import StatDelta from '@/components/charts/StatDelta';
 import GettingStartedCard from '@/components/GettingStartedCard';
+import ErrorState from '@/components/ErrorState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -66,10 +67,9 @@ const formatRelativeTime = (timestamp: number) => {
   return fmtDate(timestamp);
 };
 
-const formatWeekLabel = (isoDate: string) => {
-  const date = new Date(`${isoDate}T00:00:00Z`);
-  return fmtDate(date);
-};
+const formatWeekLabel = (isoDate: string) =>
+  new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    .format(new Date(`${isoDate}T00:00:00Z`));
 
 const ACTIVITY_ICON: Record<ActivityItem['kind'], React.ComponentType<{ size?: number; className?: string }>> = {
   lead: UserPlus,
@@ -84,11 +84,11 @@ const ACTIVITY_BASE_PATH: Record<ActivityItem['kind'], string> = {
 };
 
 const QUICK_ACTIONS = [
-  { href: '/leads', label: 'Add Lead', detail: 'Grow your pipeline', icon: UserPlus },
-  { href: '/prospect-search', label: 'Find Prospects', detail: 'Discover opportunities', icon: Radar },
-  { href: '/proposals', label: 'Create Proposal', detail: 'Move deals forward', icon: FilePlus2 },
-  { href: '/integrations', label: 'Import Leads', detail: 'Bring contacts in', icon: Upload },
-  { href: '/sales-calls', label: 'Schedule Call', detail: 'Stay in touch', icon: PhoneCall },
+  { href: '/leads?new=1', label: 'Add Lead', detail: 'Grow your pipeline', icon: UserPlus, permissions: ['leads.view', 'leads.create'] },
+  { href: '/prospect-search', label: 'Find Prospects', detail: 'Discover opportunities', icon: Radar, permissions: ['prospect_search.view'] },
+  { href: '/proposals', label: 'View Proposals', detail: 'Move deals forward', icon: FilePlus2, permissions: ['proposals.view'] },
+  { href: '/leads?import=1', label: 'Import Leads', detail: 'Bring contacts in', icon: Upload, permissions: ['leads.view', 'leads.create'] },
+  { href: '/sales-calls', label: 'Review Calls', detail: 'Stay in touch', icon: PhoneCall, permissions: ['deals.view'] },
 ];
 
 // Real-data insight copy, derived entirely from the same deltaPct/count
@@ -125,16 +125,20 @@ function buildInsights(summary: DashboardSummary | null) {
 }
 
 export default function DashboardPage() {
-  const { user, hasModule } = useAuth();
+  const { user, hasModule, can } = useAuth();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [summaryLoaded, setSummaryLoaded] = useState(false);
+  const [activityLoaded, setActivityLoaded] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const [trendRange, setTrendRange] = useState<4 | 8>(8);
 
   useEffect(() => {
     const fetchDashboard = async () => {
       setLoading(true);
+      setError('');
       try {
         const [summaryRes, activityRes] = await Promise.allSettled([
           getDashboardSummary(),
@@ -143,9 +147,13 @@ export default function DashboardPage() {
 
         if (summaryRes.status === 'fulfilled') {
           setSummary(summaryRes.value);
+          setSummaryLoaded(true);
+        } else {
+          setSummaryLoaded(false);
         }
 
         if (activityRes.status === 'fulfilled') {
+          setActivityLoaded(true);
           setActivities(
             activityRes.value
               .map((activity) => ({
@@ -157,6 +165,8 @@ export default function DashboardPage() {
               }))
               .filter((activity) => activity.timestamp > 0),
           );
+        } else {
+          setActivityLoaded(false);
         }
 
         if (summaryRes.status === 'rejected') {
@@ -174,7 +184,10 @@ export default function DashboardPage() {
       }
     };
     fetchDashboard();
-  }, []);
+  }, [retryCount]);
+
+  const retryDashboard = useCallback(() => setRetryCount((count) => count + 1), []);
+  const visibleQuickActions = QUICK_ACTIONS.filter((action) => action.permissions.every(can));
 
   const statCards = summary
     ? [
@@ -243,7 +256,7 @@ export default function DashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link href="/leads" className="dashboard-hero-action inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#201b20] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+            <Link href="/leads?new=1" className="dashboard-hero-action inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#201b20] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
               <UserPlus size={16} aria-hidden="true" /> Add a lead <ArrowRight size={15} aria-hidden="true" />
             </Link>
             <Link href="/deals" className="dashboard-hero-action inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
@@ -255,11 +268,7 @@ export default function DashboardPage() {
 
       <GettingStartedCard />
 
-      {error && (
-        <div className="mb-6 rounded-xl border border-error/20 bg-error-wash px-5 py-4 text-sm font-medium text-error">
-          {error}
-        </div>
-      )}
+      {error && <div className="mb-6"><ErrorState message={error} onRetry={retryDashboard} /></div>}
 
       <div className="dashboard-enter mb-3 flex flex-wrap items-end justify-between gap-2" style={{ animationDelay: '70ms' }}>
         <div>
@@ -284,6 +293,10 @@ export default function DashboardPage() {
               <Skeleton className="mt-3 h-3 w-28" />
             </div>
           ))}
+        </div>
+      ) : !summaryLoaded ? (
+        <div className="mb-7 rounded-xl border border-dashed border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+          Pipeline totals are unavailable. Try loading them again.
         </div>
       ) : (
         <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -361,7 +374,7 @@ export default function DashboardPage() {
       )}
 
       {/* Quick actions */}
-      <section className="dashboard-enter mb-7 rounded-[1.25rem] border border-border bg-card p-5 shadow-sm sm:p-6" style={{ animationDelay: '260ms' }}>
+      {visibleQuickActions.length > 0 && <section className="dashboard-enter mb-7 rounded-[1.25rem] border border-border bg-card p-5 shadow-sm sm:p-6" style={{ animationDelay: '260ms' }}>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Get moving</p>
@@ -370,7 +383,7 @@ export default function DashboardPage() {
           <p className="text-xs text-muted-foreground">Your most common next steps</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          {QUICK_ACTIONS.map((action) => {
+          {visibleQuickActions.map((action) => {
             const Icon = action.icon;
             return (
               <Link
@@ -390,7 +403,7 @@ export default function DashboardPage() {
             );
           })}
         </div>
-      </section>
+      </section>}
 
       <div className="mb-7 grid grid-cols-1 gap-4 xl:grid-cols-5">
         <div className="dashboard-enter dashboard-chart rounded-[1.25rem] border border-border bg-card p-5 shadow-sm sm:p-6 xl:col-span-3" style={{ animationDelay: '320ms' }}>
@@ -401,13 +414,15 @@ export default function DashboardPage() {
               <p className="text-xs text-muted-foreground">New leads, week by week</p>
             </div>
             {weeklyTrend.length > 4 && (
-              <div className="ml-auto flex items-center gap-1 rounded-lg bg-muted p-0.5">
+              <div className="ml-auto flex items-center gap-1 rounded-lg bg-muted p-0.5" role="group" aria-label="Lead trend period">
                 {([4, 8] as const).map((range) => (
                   <button
                     key={range}
                     type="button"
                     onClick={() => setTrendRange(range)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                    aria-label={`Show ${range} weeks`}
+                    aria-pressed={trendRange === range}
+                    className={`min-h-10 min-w-10 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
                       trendRange === range ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -423,6 +438,8 @@ export default function DashboardPage() {
                 <Skeleton key={i} className="flex-1 rounded-md" style={{ height: `${h}%` }} />
               ))}
             </div>
+          ) : !summaryLoaded ? (
+            <p className="flex h-[220px] items-center justify-center text-sm text-muted-foreground">Lead trend is unavailable.</p>
           ) : (
             <TrendAreaChart
               points={trendPoints}
@@ -449,6 +466,8 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
+          ) : !summaryLoaded ? (
+            <p className="flex h-32 items-center justify-center text-sm text-muted-foreground">Deal stages are unavailable.</p>
           ) : (
             <CategoryBarChart data={dealStageData} emptyMessage="No deals in the pipeline yet." />
           )}
@@ -464,7 +483,13 @@ export default function DashboardPage() {
           </div>
         </div>
         <div className="space-y-2">
-          {activities.length === 0 ? (
+          {loading ? (
+            <div className="space-y-2" aria-label="Loading recent activity">
+              {[1, 2, 3].map((item) => <Skeleton key={item} className="h-16 w-full rounded-xl" />)}
+            </div>
+          ) : !activityLoaded ? (
+            <p className="rounded-xl border border-dashed border-border bg-background px-5 py-8 text-center text-sm text-muted-foreground">Recent activity is unavailable. Use Retry above to load it.</p>
+          ) : activities.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-background px-5 py-10 text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/8 text-primary">
                 <Clock size={20} aria-hidden="true" />

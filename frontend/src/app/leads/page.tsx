@@ -145,6 +145,14 @@ export default function LeadsPage() {
 
   useNewIntent(() => setShowModal(true));
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('import') !== '1') return;
+    setShowImport(true);
+    url.searchParams.delete('import');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }, []);
+
   const handleAddLead = async (e: React.FormEvent) => {
     e.preventDefault();
     const emailError = validateEmail(newLead.email);

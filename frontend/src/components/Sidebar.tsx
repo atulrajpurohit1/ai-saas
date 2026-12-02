@@ -23,6 +23,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
   const pathname = usePathname();
   const { user, logout, canAny } = useAuth();
   const navRef = useRef<HTMLElement | null>(null);
+  const asideRef = useRef<HTMLElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string | null>(null);
@@ -31,6 +32,22 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
   useEffect(() => {
     if (isOpen) searchRef.current?.focus({ preventScroll: true });
   }, [isOpen]);
+
+  const keepFocusInMobileDrawer = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (!isOpen || event.key !== 'Tab' || window.innerWidth >= 1024) return;
+    const focusable = Array.from(asideRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled])') ?? [])
+      .filter((element) => element.getClientRects().length > 0);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first || !last) return;
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   useEffect(() => {
     getBranding()
@@ -156,12 +173,14 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
 
   return (
     <aside
+      ref={asideRef}
       id="workspace-navigation"
       aria-label="Workspace navigation"
+      onKeyDown={keepFocusInMobileDrawer}
       className={cn(
         'fixed left-0 top-0 z-50 flex h-dvh w-[min(18rem,calc(100vw-1.5rem))] flex-col border-r border-border bg-card transition-[transform,width] duration-200 lg:translate-x-0',
         collapsed ? 'lg:w-[4.5rem]' : 'lg:w-64',
-        isOpen ? 'translate-x-0' : '-translate-x-full',
+        isOpen ? 'visible translate-x-0' : 'invisible -translate-x-full lg:visible',
       )}
     >
       <div className={cn('flex items-start justify-between gap-4 px-4 pb-3 pt-4 sm:px-5 sm:pt-5', collapsed && 'lg:justify-center lg:px-3')}>
@@ -216,7 +235,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg p-2 text-muted-foreground transition hover:bg-black/[0.04] hover:text-foreground lg:hidden"
+          className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-black/[0.04] hover:text-foreground lg:hidden"
           aria-label="Close navigation"
         >
           <X size={20} />

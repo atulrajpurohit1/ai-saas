@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 
 export interface TrendPoint {
   label: string;
@@ -23,6 +23,7 @@ const PADDING_BOTTOM = 28;
 // single series per the dataviz method - the card title already names it.
 export default function TrendAreaChart({ points, emptyMessage = 'No activity yet.', seriesColor = '#4f46e5' }: TrendAreaChartProps) {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const gradientId = useId();
 
   const total = points.reduce((sum, p) => sum + p.value, 0);
   if (total === 0) {
@@ -57,15 +58,20 @@ export default function TrendAreaChart({ points, emptyMessage = 'No activity yet
 
   return (
     <div className="relative">
+      <table className="sr-only">
+        <caption>Weekly trend values</caption>
+        <thead><tr><th scope="col">Week</th><th scope="col">Count</th></tr></thead>
+        <tbody>{points.map((point, index) => <tr key={`${point.label}-${index}`}><th scope="row">{point.label}</th><td>{point.value}</td></tr>)}</tbody>
+      </table>
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className="w-full"
         role="img"
-        aria-label="Weekly trend chart"
+        aria-label={`Weekly trend chart, ${total} total across ${points.length} weeks`}
         onMouseLeave={() => setHoverIndex(null)}
       >
         <defs>
-          <linearGradient id="trend-area-fill" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={seriesColor} stopOpacity={0.16} />
             <stop offset="100%" stopColor={seriesColor} stopOpacity={0} />
           </linearGradient>
@@ -78,7 +84,7 @@ export default function TrendAreaChart({ points, emptyMessage = 'No activity yet
           </g>
         ))}
 
-        <path className="dashboard-trend-area" d={areaPath} fill="url(#trend-area-fill)" stroke="none" />
+        <path className="dashboard-trend-area" d={areaPath} fill={`url(#${gradientId})`} stroke="none" />
         <path className="dashboard-trend-line" d={linePath} fill="none" stroke={seriesColor} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 
         {coords.map((c, i) => (
@@ -103,6 +109,7 @@ export default function TrendAreaChart({ points, emptyMessage = 'No activity yet
               height={plotHeight}
               fill="transparent"
               onMouseEnter={() => setHoverIndex(i)}
+              onClick={() => setHoverIndex(i)}
             />
           </g>
         ))}
@@ -118,7 +125,7 @@ export default function TrendAreaChart({ points, emptyMessage = 'No activity yet
       {hovered && (
         <div
           className="pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-lg border border-border bg-card px-3 py-1.5 text-xs shadow-md"
-          style={{ left: `${(hovered.x / WIDTH) * 100}%`, top: `${(hovered.y / HEIGHT) * 100}%` }}
+          style={{ left: `clamp(3rem, ${(hovered.x / WIDTH) * 100}%, calc(100% - 3rem))`, top: `${(hovered.y / HEIGHT) * 100}%` }}
         >
           <div className="font-bold text-foreground">{hovered.value}</div>
           <div className="text-muted-foreground">{hovered.label}</div>
