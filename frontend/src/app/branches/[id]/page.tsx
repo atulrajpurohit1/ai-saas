@@ -2,27 +2,33 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { toast } from 'sonner';
 import DashboardLayout from '@/components/DashboardLayout';
 import LoadingState from '@/components/LoadingState';
+import ErrorState from '@/components/ErrorState';
+import StatusBadge from '@/components/StatusBadge';
+import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { Branch, getBranch, updateBranch } from '@/lib/branches';
-import { cn } from '@/lib/utils';
-import { ArrowLeft, Building2, GitBranch, Loader2, MapPin, Save } from 'lucide-react';
+import { ArrowLeft, Building2, GitBranch, Loader2, MapPin, RotateCcw, Save } from 'lucide-react';
 
 export default function BranchDetailPage() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
+  const { can, user } = useAuth();
+  const canManage = Boolean(user?.isSuperAdmin && can('branches.manage'));
   const [branch, setBranch] = useState<Branch | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({ name: '', location: '', status: 'active' });
 
-  useEffect(() => {
+  const loadBranch = () => {
     if (!params.id) return;
+    setLoading(true);
+    setLoadError('');
     getBranch(params.id)
       .then((nextBranch) => {
         setBranch(nextBranch);
@@ -33,15 +39,28 @@ export default function BranchDetailPage() {
         });
       })
       .catch((err) => {
-        toast.error(getApiErrorMessage(err, 'Could not load this branch.'));
-        router.push('/branches');
+        setLoadError(getApiErrorMessage(err, 'Could not load this branch.'));
       })
       .finally(() => setLoading(false));
-  }, [params.id, router]);
+  };
+
+  useEffect(() => {
+    loadBranch();
+  // Fetch when the branch ID changes; retry is handled by the button below.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.id]);
+
+  const dirty = Boolean(branch && (
+    formData.name !== branch.name || formData.location !== branch.location || formData.status !== branch.status
+  ));
+
+  const resetForm = () => {
+    if (branch) setFormData({ name: branch.name, location: branch.location, status: branch.status });
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!branch) return;
+    if (!branch || !canManage || !dirty) return;
 
     setSaving(true);
     try {
@@ -51,6 +70,7 @@ export default function BranchDetailPage() {
         status: formData.status,
       });
       setBranch(updated);
+      setFormData({ name: updated.name, location: updated.location, status: updated.status });
       toast.success('Branch updated.');
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Could not update branch.'));
@@ -68,20 +88,11 @@ export default function BranchDetailPage() {
         </Link>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Branch Details</h2>
-            <p className="text-muted-foreground">Update branch profile and review assigned operational records.</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{branch?.name ?? 'Branch Details'}</h1>
+            <p className="text-muted-foreground">{canManage ? 'Update the branch profile and review assigned records.' : 'Review the branch profile and assigned records.'}</p>
           </div>
           {branch && (
-            <span
-              className={cn(
-                'w-fit rounded-full border px-3 py-1.5 text-xs font-semibold uppercase tracking-wider',
-                branch.status === 'active'
-                  ? 'border-success/20 bg-success-wash text-success'
-                  : 'border-border bg-muted text-muted-foreground',
-              )}
-            >
-              {branch.status}
-            </span>
+            <StatusBadge status={branch.status} />
           )}
         </div>
       </div>
@@ -90,6 +101,8 @@ export default function BranchDetailPage() {
         <div className="rounded-2xl border border-border bg-card shadow-sm">
           <LoadingState label="Loading branch..." />
         </div>
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={loadBranch} />
       ) : branch ? (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <form onSubmit={handleSubmit} className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
@@ -105,31 +118,39 @@ export default function BranchDetailPage() {
 
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-muted-foreground">Branch Name</label>
+                <label htmlFor="branch-name" className="text-sm font-medium text-muted-foreground">Branch Name</label>
                 <Input
+                  id="branch-name"
                   value={formData.name}
                   onChange={(event) => setFormData({ ...formData, name: event.target.value })}
                   required
+                  maxLength={120}
+                  disabled={!canManage || saving}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-muted-foreground">Location</label>
+                <label htmlFor="branch-location" className="text-sm font-medium text-muted-foreground">Location</label>
                 <div className="relative">
                   <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-primary" size={16} />
                   <Input
+                    id="branch-location"
                     value={formData.location}
                     onChange={(event) => setFormData({ ...formData, location: event.target.value })}
                     className="pl-9"
                     required
+                    maxLength={200}
+                    disabled={!canManage || saving}
                   />
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-muted-foreground">Status</label>
+                <label htmlFor="branch-status" className="text-sm font-medium text-muted-foreground">Status</label>
                 <select
+                  id="branch-status"
                   value={formData.status}
                   onChange={(event) => setFormData({ ...formData, status: event.target.value })}
                   className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  disabled={!canManage || saving}
                 >
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
@@ -137,10 +158,18 @@ export default function BranchDetailPage() {
               </div>
             </div>
 
-            <Button type="submit" disabled={saving} className="mt-6 w-full">
-              {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-              Save Changes
-            </Button>
+            {canManage && (
+              <div className="mt-6 flex flex-wrap items-center gap-2">
+                <Button type="submit" disabled={saving || !dirty || !formData.name.trim() || !formData.location.trim()}>
+                  {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                  Save Changes
+                </Button>
+                <Button type="button" variant="outline" onClick={resetForm} disabled={saving || !dirty}>
+                  <RotateCcw size={16} /> Discard
+                </Button>
+                {dirty && <span className="text-xs text-muted-foreground" role="status">Unsaved changes</span>}
+              </div>
+            )}
           </form>
 
           <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">

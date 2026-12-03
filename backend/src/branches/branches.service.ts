@@ -132,6 +132,13 @@ export class BranchesService {
         ? undefined
         : await this.resolveManagerId(user.tenantId, dto.manager_id);
 
+    if (dto.name !== undefined && !dto.name.trim()) {
+      throw new BadRequestException('Branch name is required');
+    }
+    if (dto.location !== undefined && !dto.location.trim()) {
+      throw new BadRequestException('Branch location is required');
+    }
+
     const updated = await this.prisma.branch.update({
       where: { id },
       data: {
@@ -142,7 +149,21 @@ export class BranchesService {
         ...(dto.status !== undefined ? { status: dto.status } : {}),
         ...(managerId !== undefined ? { managerId } : {}),
       },
-      include: this.branchInclude(),
+      include: {
+        ...this.branchInclude(),
+        _count: {
+          select: {
+            clients: true,
+            sites: true,
+            guards: true,
+            shifts: true,
+            incidents: true,
+            invoices: true,
+            reports: true,
+            users: true,
+          },
+        },
+      },
     });
 
     if (managerId) {
