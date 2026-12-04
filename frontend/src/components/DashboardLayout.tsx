@@ -284,10 +284,10 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
   const currentPage = [DASHBOARD_LINK, ...NAV_GROUPS.flatMap((group) => group.links)]
     .filter((link) => pathname === link.href || pathname.startsWith(`${link.href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0]?.label ?? 'Workspace';
-  const headerSubtitle =
-    user.role === 'finance'
-      ? "Here's the latest across billing and collections."
-      : "Here's what's happening across your sales pipeline today.";
+  const currentSection = NAV_GROUPS.find((group) =>
+    group.links.some((link) => pathname === link.href || pathname.startsWith(`${link.href}/`)),
+  )?.label ?? 'Workspace';
+  const isOverview = pathname === '/';
 
   return (
     <div className="min-h-dvh bg-background">
@@ -321,7 +321,7 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
                 type="button"
                 onClick={() => setPaletteOpen(true)}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:active:scale-100"
-                aria-label="Search"
+                aria-label="Search pages and actions"
               >
                 <Search size={20} />
               </button>
@@ -346,10 +346,12 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
         <header className="sticky top-0 z-30 hidden border-b border-border bg-card/80 px-8 py-4 backdrop-blur lg:block">
           <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-6">
             <div className="min-w-0">
+              <p className="mb-0.5 truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
+                {isOverview ? 'Overview' : currentSection}
+              </p>
               <h1 className="truncate text-base font-semibold text-foreground">
-                {greeting()}, {firstName}
+                {isOverview ? `${greeting()}, ${firstName}` : currentPage}
               </h1>
-              <p className="truncate text-xs text-muted-foreground">{headerSubtitle}</p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <button
@@ -358,7 +360,7 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
                 className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-muted-foreground transition hover:border-primary/30 hover:bg-muted hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100"
               >
                 <Search size={14} />
-                <span className="hidden sm:inline">Search</span>
+                <span className="hidden sm:inline">Search pages and actions</span>
                 <kbd className="ml-1 hidden rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground shadow-sm sm:inline">
                   {isMac ? '⌘K' : 'Ctrl K'}
                 </kbd>

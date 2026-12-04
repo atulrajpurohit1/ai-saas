@@ -134,6 +134,7 @@ export default function DashboardPage() {
   const [activityLoaded, setActivityLoaded] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [trendRange, setTrendRange] = useState<4 | 8>(8);
+  const [activityKind, setActivityKind] = useState<'all' | ActivityItem['kind']>('all');
 
   useEffect(() => {
     const fetchDashboard = async () => {
@@ -154,6 +155,7 @@ export default function DashboardPage() {
 
         if (activityRes.status === 'fulfilled') {
           setActivityLoaded(true);
+          setActivityKind('all');
           setActivities(
             activityRes.value
               .map((activity) => ({
@@ -188,6 +190,16 @@ export default function DashboardPage() {
 
   const retryDashboard = useCallback(() => setRetryCount((count) => count + 1), []);
   const visibleQuickActions = QUICK_ACTIONS.filter((action) => action.permissions.every(can));
+  const visibleActivities = useMemo(
+    () => activityKind === 'all' ? activities : activities.filter((activity) => activity.kind === activityKind),
+    [activities, activityKind],
+  );
+  const activityFilters = [
+    { kind: 'all', label: 'All', count: activities.length },
+    { kind: 'lead', label: 'Leads', count: activities.filter((activity) => activity.kind === 'lead').length },
+    { kind: 'deal', label: 'Deals', count: activities.filter((activity) => activity.kind === 'deal').length },
+    { kind: 'proposal', label: 'Proposals', count: activities.filter((activity) => activity.kind === 'proposal').length },
+  ] as const;
 
   const statCards = summary
     ? [
@@ -251,18 +263,26 @@ export default function DashboardPage() {
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl lg:text-4xl">
               Welcome back, {user?.name?.split(' ')[0] || 'there'}.
             </h2>
-            <p className="mt-2 max-w-md text-sm leading-6 text-white/75 sm:text-base">
+            <p className="mt-2 max-w-md text-sm leading-6 text-white/80 sm:text-base">
               Your leads, deals, and next steps in one place.
             </p>
+            {!loading && summaryLoaded && summary && (
+              <p className="mt-5 inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white/90">
+                <span className="size-2 rounded-full bg-emerald-300" aria-hidden="true" />
+                {summary.leads.last7Days.toLocaleString()} new lead{summary.leads.last7Days === 1 ? '' : 's'} in the last 7 days
+              </p>
+            )}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Link href="/leads?new=1" className="dashboard-hero-action inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#201b20] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
-              <UserPlus size={16} aria-hidden="true" /> Add a lead <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-            <Link href="/deals" className="dashboard-hero-action inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
-              View deals <ArrowUpRight size={15} aria-hidden="true" />
-            </Link>
-          </div>
+          {(can(['leads.view', 'leads.create']) || can('deals.view')) && (
+            <div className="flex flex-wrap gap-2">
+              {can(['leads.view', 'leads.create']) && <Link href="/leads?new=1" className="dashboard-hero-action inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#201b20] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+                <UserPlus size={16} aria-hidden="true" /> Add a lead <ArrowRight size={15} aria-hidden="true" />
+              </Link>}
+              {can('deals.view') && <Link href="/deals" className="dashboard-hero-action inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+                View deals <ArrowUpRight size={15} aria-hidden="true" />
+              </Link>}
+            </div>
+          )}
         </div>
       </section>
 
@@ -279,7 +299,7 @@ export default function DashboardPage() {
       </div>
       {/* KPI cards */}
       {loading ? (
-        <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="mb-7 grid grid-cols-1 gap-4 md:grid-cols-3">
           {/* Keep the loaded cards' proportions while the summary arrives. */}
           {[1, 2, 3].map((i) => (
             <div key={i} className="rounded-[1.25rem] border border-border bg-card p-6 shadow-sm">
@@ -299,7 +319,7 @@ export default function DashboardPage() {
           Pipeline totals are unavailable. Try loading them again.
         </div>
       ) : (
-        <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="mb-7 grid grid-cols-1 gap-4 md:grid-cols-3">
           {statCards.map((stat, index) => {
             const Icon = stat.icon;
             return (
@@ -382,7 +402,7 @@ export default function DashboardPage() {
           </div>
           <p className="text-xs text-muted-foreground">Your most common next steps</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visibleQuickActions.map((action) => {
             const Icon = action.icon;
             return (
@@ -426,7 +446,7 @@ export default function DashboardPage() {
                       trendRange === range ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
-                    {range}W
+                    {range} weeks
                   </button>
                 ))}
               </div>
@@ -475,13 +495,28 @@ export default function DashboardPage() {
       </div>
 
       <section className="dashboard-enter rounded-[1.25rem] border border-border bg-card p-5 shadow-sm sm:p-6" style={{ animationDelay: '440ms' }}>
-        <div className="mb-5 flex items-center gap-3">
+        <div className="mb-5 flex flex-wrap items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary"><Clock size={18} /></span>
           <div>
             <h3 className="text-base font-semibold text-foreground">Recent activity</h3>
             <p className="text-xs text-muted-foreground">The latest movement in your pipeline</p>
           </div>
         </div>
+        {!loading && activityLoaded && activities.length > 0 && (
+          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter recent activity">
+            {activityFilters.filter((filter) => filter.kind === 'all' || filter.count > 0).map((filter) => (
+              <button
+                key={filter.kind}
+                type="button"
+                onClick={() => setActivityKind(filter.kind)}
+                aria-pressed={activityKind === filter.kind}
+                className={`min-h-10 rounded-full border px-3 text-xs font-semibold transition-colors ${activityKind === filter.kind ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'}`}
+              >
+                {filter.label} <span className="ml-1 tabular-nums opacity-75">{filter.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="space-y-2">
           {loading ? (
             <div className="space-y-2" aria-label="Loading recent activity">
@@ -499,7 +534,7 @@ export default function DashboardPage() {
               <Link href="/leads" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">Explore leads <ArrowRight size={13} aria-hidden="true" /></Link>
             </div>
           ) : (
-            activities.map((activity, index) => {
+            visibleActivities.map((activity, index) => {
               const Icon = ACTIVITY_ICON[activity.kind];
               return (
                 <Link

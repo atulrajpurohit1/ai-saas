@@ -30,6 +30,20 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
   const [navQuery, setNavQuery] = useState('');
 
   useEffect(() => {
+    const focusNavigationSearch = (event: KeyboardEvent) => {
+      const target = event.target;
+      const isTyping = target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
+      if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || isTyping) return;
+      if (window.innerWidth >= 1024 && collapsed) return;
+      if (window.innerWidth < 1024 && !isOpen) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener('keydown', focusNavigationSearch);
+    return () => window.removeEventListener('keydown', focusNavigationSearch);
+  }, [collapsed, isOpen]);
+
+  useEffect(() => {
     if (isOpen) searchRef.current?.focus({ preventScroll: true });
   }, [isOpen]);
 
@@ -137,17 +151,19 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
         }}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
-          'group relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-[color,background-color,transform] duration-150 motion-reduce:transition-none',
+          'group relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm transition-[color,background-color,transform] duration-150 motion-reduce:transition-none',
           collapsed && 'lg:justify-center lg:px-2',
           isActive
-            ? 'bg-primary/8 font-semibold text-primary'
+            ? 'bg-primary/10 font-semibold text-primary shadow-[inset_0_0_0_1px_rgba(224,34,31,0.10)]'
             : 'font-medium text-muted-foreground hover:translate-x-0.5 hover:bg-black/[0.03] hover:text-foreground motion-reduce:hover:translate-x-0',
         )}
       >
         {isActive && (
           <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-primary animate-in fade-in-0 slide-in-from-left-1" aria-hidden="true" />
         )}
-        <Icon size={18} className={cn('shrink-0', isActive ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')} />
+        <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors', isActive ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground group-hover:bg-muted group-hover:text-foreground')}>
+          <Icon size={18} aria-hidden="true" />
+        </span>
         <span className={cn('truncate', collapsed && 'lg:hidden')}>{link.label}</span>
       </Link>
     );
@@ -244,13 +260,18 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
 
       <div className={cn('px-3 pb-2', collapsed && 'lg:hidden')}>
         <div className="relative">
-          <span className="sr-only">Filter navigation</span>
           <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             ref={searchRef}
             type="search"
             value={navQuery}
             onChange={(event) => setNavQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && navQuery) {
+                setNavQuery('');
+                event.preventDefault();
+              }
+            }}
             placeholder="Find a page…"
             aria-label="Filter navigation"
             className="h-11 w-full rounded-lg border border-border bg-background pl-9 pr-10 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -266,6 +287,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
             </button>
           )}
         </div>
+        {!searchTerm && <p className="px-1 pt-1.5 text-[11px] text-muted-foreground">Press / to find a page</p>}
         {searchTerm && (
           <p className="px-1 pt-2 text-xs text-muted-foreground" role="status" aria-live="polite">
             {resultCount} {resultCount === 1 ? 'page' : 'pages'} found
@@ -296,7 +318,11 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
           </div>
         ))}
         {searchTerm && !showDashboard && filteredNavGroups.length === 0 && (
-          <p className="px-3 py-6 text-center text-sm text-muted-foreground">No pages match “{navQuery}”.</p>
+          <div className="px-3 py-6 text-center">
+            <p className="text-sm font-medium text-foreground">No matching pages</p>
+            <p className="mt-1 text-xs text-muted-foreground">Try a different name or section.</p>
+            <button type="button" onClick={() => { setNavQuery(''); searchRef.current?.focus(); }} className="mt-3 min-h-10 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-primary/8">Clear search</button>
+          </div>
         )}
       </nav>
 
