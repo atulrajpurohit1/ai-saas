@@ -1,7 +1,7 @@
 'use client';
 
 import { formatDate as fmtDate } from '@/lib/format';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
@@ -22,8 +22,9 @@ import { getApiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { sanitizePhoneIntl, validateEmail } from '@/lib/validation';
 import { useNewIntent } from '@/hooks/useNewIntent';
-import { Plus, Search, User, Upload, Loader2, Users, Trash2, FileUp, X, ChevronDown } from 'lucide-react';
+import { Plus, Search, User, Upload, Loader2, Users, Trash2, FileUp, X, ChevronDown, ArrowDownUp } from 'lucide-react';
 import LeadImportDialog from '@/components/LeadImportDialog';
+import { toast } from 'sonner';
 
 interface Lead {
   id: string;
@@ -61,6 +62,14 @@ const STATUS_TONE_CLASSES: Record<string, string> = {
 };
 
 const statusToneClass = (status: string) => STATUS_TONE_CLASSES[status] || 'bg-success-wash text-success';
+const STATUS_OPTIONS = [
+  { value: 'new', label: 'New' },
+  { value: 'contacted', label: 'Contacted' },
+  { value: 'proposal_sent', label: 'Proposal sent' },
+  { value: 'responded', label: 'Responded' },
+  { value: 'closed', label: 'Closed' },
+] as const;
+type LeadSort = 'newest' | 'oldest' | 'name' | 'score';
 
 export default function LeadsPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -71,7 +80,11 @@ export default function LeadsPage() {
   const [showImport, setShowImport] = useState(false);
   const [newLead, setNewLead] = useState({ name: '', email: '', phone: '', company: '' });
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<LeadSort>('newest');
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [savingStatusId, setSavingStatusId] = useState<string | null>(null);
+  const [savingLead, setSavingLead] = useState(false);
 
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -95,18 +108,25 @@ export default function LeadsPage() {
       });
     } catch (err) {
       console.error('PDF Analysis Error:', err);
-      alert('Failed to analyze PDF. Ensure Gemini API key is valid.');
+      toast.error(getApiErrorMessage(err, 'Could not analyze this PDF.'));
     } finally {
       setIsUploading(false);
     }
   };
 
   const handleStatusChange = async (leadId: string, newStatus: string) => {
+    const lead = leads.find((item) => item.id === leadId);
+    if (!lead || lead.status === newStatus) return;
+    setSavingStatusId(leadId);
+    setLeads((current) => current.map((item) => item.id === leadId ? { ...item, status: newStatus } : item));
     try {
       await api.patch(`leads/${leadId}/status`, { status: newStatus });
-      fetchLeads();
+      toast.success(`${lead.name} marked ${STATUS_OPTIONS.find((option) => option.value === newStatus)?.label.toLowerCase() || newStatus}.`);
     } catch (err) {
-      console.error(err);
+      setLeads((current) => current.map((item) => item.id === leadId ? { ...item, status: lead.status } : item));
+      toast.error(getApiErrorMessage(err, 'Could not update lead status.'));
+    } finally {
+      setSavingStatusId(null);
     }
   };
 
@@ -117,9 +137,9 @@ export default function LeadsPage() {
     try {
       await api.delete(`leads/${leadId}`);
       setLeads((prev) => prev.filter((lead) => lead.id !== leadId));
+      toast.success(`${leadName} deleted.`);
     } catch (err) {
-      console.error(err);
-      alert('Failed to delete lead');
+      toast.error(getApiErrorMessage(err, 'Could not delete lead.'));
     } finally {
       setDeletingId(null);
     }
@@ -157,34 +177,48 @@ export default function LeadsPage() {
     e.preventDefault();
     const emailError = validateEmail(newLead.email);
     if (emailError) {
-      alert(emailError);
+      toast.error(emailError);
       return;
     }
+    setSavingLead(true);
     try {
       await api.post('leads', newLead);
       setShowModal(false);
       setNewLead({ name: '', email: '', phone: '', company: '' });
-      fetchLeads();
+      toast.success('Lead created.');
+      await fetchLeads();
     } catch (err) {
-      console.error(err);
+      toast.error(getApiErrorMessage(err, 'Could not create lead.'));
+    } finally {
+      setSavingLead(false);
     }
   };
 
-  const filteredLeads = leads.filter((lead) => {
-    if (!searchQuery) return true;
-    const query = searchQuery.toLowerCase();
-    return (
-      lead.name.toLowerCase().includes(query) ||
-      lead.company.toLowerCase().includes(query) ||
-      (lead.email || '').toLowerCase().includes(query)
-    );
-  });
+  const statusCounts = useMemo(() => STATUS_OPTIONS.map((option) => ({
+    ...option,
+    count: leads.filter((lead) => lead.status === option.value).length,
+  })), [leads]);
+  const filteredLeads = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    return leads.filter((lead) => {
+      if (statusFilter !== 'all' && lead.status !== statusFilter) return false;
+      return !query || [lead.name, lead.company, lead.email || '', lead.phone || '']
+        .some((value) => value.toLocaleLowerCase().includes(query));
+    }).sort((a, b) => {
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'score') return (b.salesAssessments?.[0]?.leadScore ?? -1) - (a.salesAssessments?.[0]?.leadScore ?? -1);
+      const dateDifference = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      return sortBy === 'oldest' ? -dateDifference : dateDifference;
+    });
+  }, [leads, searchQuery, statusFilter, sortBy]);
+  const hasActiveFilters = Boolean(searchQuery.trim() || statusFilter !== 'all');
 
   return (
     <DashboardLayout requiredModule="LEAD_GEN">
       <PageHeader
         title="Leads"
-        description="Manage your incoming business opportunities."
+        description="Find, qualify, and follow up with every opportunity."
+        icon={Users}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setShowImport(true)}>
@@ -206,12 +240,14 @@ export default function LeadsPage() {
       />
 
       <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-        <div className="border-b border-border p-4">
-          <div className="group relative w-full sm:max-w-sm">
+        <div className="border-b border-border bg-card p-4 sm:p-5">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <div className="group relative w-full md:max-w-md md:flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" size={16} />
             <Input
               type="text"
-              placeholder="Search leads..."
+              aria-label="Search leads by name, company, email, or phone"
+              placeholder="Search name, company, email, or phone"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -220,19 +256,56 @@ export default function LeadsPage() {
                   setSearchQuery('');
                 }
               }}
-              className={cn('pl-9', searchQuery && 'pr-9')}
+              className={cn('h-11 pl-9', searchQuery && 'pr-9')}
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
-                className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
+                className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
               >
                 <X size={14} aria-hidden="true" />
               </button>
             )}
           </div>
+          <div className="relative flex items-center gap-2 md:ml-auto">
+            <ArrowDownUp size={15} className="pointer-events-none absolute left-3 text-muted-foreground" aria-hidden="true" />
+            <select
+              aria-label="Sort leads"
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value as LeadSort)}
+              className="h-11 w-full appearance-none rounded-lg border border-border bg-background pl-9 pr-9 text-sm font-medium text-foreground outline-none transition-colors hover:border-primary/30 focus-visible:ring-2 focus-visible:ring-ring/50 md:w-44"
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="name">Name A–Z</option>
+              <option value="score">Highest score</option>
+            </select>
+            <ChevronDown size={14} className="pointer-events-none absolute right-3 text-muted-foreground" aria-hidden="true" />
+          </div>
+          </div>
+          {!loading && !loadError && leads.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Filter leads by status">
+              {[{ value: 'all', label: 'All', count: leads.length }, ...statusCounts].map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setStatusFilter(option.value)}
+                  aria-pressed={statusFilter === option.value}
+                  className={cn('inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50', statusFilter === option.value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground')}
+                >
+                  {option.label}<span className={cn('rounded-full px-1.5 py-0.5 tabular-nums', statusFilter === option.value ? 'bg-white/20' : 'bg-muted')}>{option.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {!loading && !loadError && leads.length > 0 && (
+            <div className="mt-4 flex min-h-7 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <p role="status" aria-live="polite">Showing <strong className="font-semibold text-foreground">{filteredLeads.length}</strong> of {leads.length} leads</p>
+              {hasActiveFilters && <button type="button" onClick={() => { setSearchQuery(''); setStatusFilter('all'); }} className="inline-flex min-h-8 items-center gap-1 font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"><X size={13} aria-hidden="true" /> Clear filters</button>}
+            </div>
+          )}
         </div>
 
         {loading ? (
@@ -265,11 +338,11 @@ export default function LeadsPage() {
           <EmptyState
             icon={Search}
             title="No matching leads"
-            description={`No leads match "${searchQuery}". Try a different name, company, or email.`}
+            description="No leads match these filters. Try another search or status."
             action={
-              <Button variant="outline" onClick={() => setSearchQuery('')}>
+              <Button variant="outline" onClick={() => { setSearchQuery(''); setStatusFilter('all'); }}>
                 <X size={16} />
-                Clear search
+                Clear filters
               </Button>
             }
           />
@@ -295,14 +368,14 @@ export default function LeadsPage() {
                   const showCompanyLine = lead.company && lead.company !== lead.name;
 
                   return (
-                    <TableRow key={lead.id}>
+                    <TableRow key={lead.id} className="group/row">
                       <TableCell className="px-6 py-3.5 whitespace-normal" data-label="Lead">
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
                             <User size={16} />
                           </div>
                           <div className="min-w-0">
-                            <Link href={`/leads/${lead.id}`} className="block truncate font-semibold text-foreground transition hover:text-primary">
+                            <Link href={`/leads/${lead.id}`} className="block truncate rounded-sm font-semibold text-foreground transition hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
                               {lead.name}
                             </Link>
                             {showCompanyLine && (
@@ -311,11 +384,11 @@ export default function LeadsPage() {
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="px-6 py-3.5 text-sm whitespace-normal" data-label="Email">
+                      <TableCell className="max-w-64 px-6 py-3.5 text-sm whitespace-normal" data-label="Email">
                         {lead.email ? (
                           <a
                             href={`mailto:${lead.email}`}
-                            className="text-foreground underline-offset-2 transition-colors hover:text-primary hover:underline"
+                            className="break-all rounded-sm text-foreground underline-offset-2 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                           >
                             {lead.email}
                           </a>
@@ -333,20 +406,15 @@ export default function LeadsPage() {
                           <select
                             value={lead.status}
                             onChange={(e) => handleStatusChange(lead.id, e.target.value)}
+                            disabled={savingStatusId === lead.id}
                             aria-label={`Change status for ${lead.name}`}
                             className="cursor-pointer appearance-none rounded-full border-0 bg-transparent py-1 pl-3 pr-7 text-xs font-semibold uppercase tracking-tight text-inherit outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
-                            <option value="new">New</option>
-                            <option value="contacted">Contacted</option>
-                            <option value="proposal_sent">Proposal Sent</option>
-                            <option value="responded">Responded</option>
-                            <option value="closed">Closed</option>
+                            {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                           </select>
-                          <ChevronDown
-                            size={12}
-                            aria-hidden="true"
-                            className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 opacity-70"
-                          />
+                          {savingStatusId === lead.id
+                            ? <Loader2 size={12} aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 animate-spin" />
+                            : <ChevronDown size={12} aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 opacity-70" />}
                         </div>
                       </TableCell>
                       <TableCell className="px-6 py-3.5 whitespace-normal" data-label="AI Score">
@@ -377,10 +445,10 @@ export default function LeadsPage() {
                               if (confirm('Convert this lead to a deal?')) {
                                 try {
                                   await api.post(`deals/convert/${lead.id}`);
-                                  fetchLeads();
+                                  toast.success(`${lead.name} converted to a deal.`);
+                                  await fetchLeads();
                                 } catch (err) {
-                                  console.error(err);
-                                  alert('Failed to convert lead');
+                                  toast.error(getApiErrorMessage(err, 'Could not convert lead.'));
                                 }
                               }
                             }}
@@ -418,7 +486,7 @@ export default function LeadsPage() {
             <DialogTitle>Create New Lead</DialogTitle>
           </DialogHeader>
 
-          <div className="relative overflow-hidden rounded-xl border border-dashed border-primary/25 bg-primary/[0.04] p-5 transition hover:bg-primary/[0.06]">
+          <label htmlFor="lead-pdf-upload" className="relative block cursor-pointer overflow-hidden rounded-xl border border-dashed border-primary/25 bg-primary/[0.04] p-5 transition hover:bg-primary/[0.06] focus-within:ring-2 focus-within:ring-ring/50">
             <div className="relative z-10 flex items-center gap-4">
               <div className={cn('flex h-11 w-11 items-center justify-center rounded-lg', isUploading ? 'bg-primary/15' : 'bg-primary/10 text-primary')}>
                 {isUploading ? <Loader2 size={20} className="animate-spin text-primary" /> : <Upload size={20} className="text-primary" />}
@@ -428,14 +496,15 @@ export default function LeadsPage() {
                 <p className="text-xs text-muted-foreground">Auto-fill form fields using AI document analysis</p>
               </div>
             </div>
-            <input type="file" className="absolute inset-0 cursor-pointer opacity-0" accept=".pdf" onChange={handlePdfUpload} disabled={isUploading} />
-          </div>
+            <input id="lead-pdf-upload" type="file" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" accept=".pdf,application/pdf" onChange={handlePdfUpload} disabled={isUploading} />
+          </label>
 
           <form onSubmit={handleAddLead} className="space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-muted-foreground">Contact Name</label>
+                <label htmlFor="lead-contact-name" className="text-sm font-medium text-muted-foreground">Contact Name</label>
                 <Input
+                  id="lead-contact-name"
                   type="text"
                   placeholder="John Doe"
                   value={newLead.name}
@@ -444,8 +513,9 @@ export default function LeadsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-muted-foreground">Company Name</label>
+                <label htmlFor="lead-company-name" className="text-sm font-medium text-muted-foreground">Company Name</label>
                 <Input
+                  id="lead-company-name"
                   type="text"
                   placeholder="Security Ops Inc"
                   value={newLead.company}
@@ -456,8 +526,9 @@ export default function LeadsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-muted-foreground">Email Address</label>
+              <label htmlFor="lead-email" className="text-sm font-medium text-muted-foreground">Email Address</label>
               <Input
+                id="lead-email"
                 type="email"
                 placeholder="john@securityops.com"
                 value={newLead.email}
@@ -466,8 +537,9 @@ export default function LeadsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-muted-foreground">Phone Number</label>
+              <label htmlFor="lead-phone" className="text-sm font-medium text-muted-foreground">Phone Number</label>
               <Input
+                id="lead-phone"
                 type="tel"
                 inputMode="tel"
                 placeholder="+14155551234"
@@ -480,10 +552,12 @@ export default function LeadsPage() {
             </div>
 
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={() => setShowModal(false)}>
+              <Button type="button" variant="outline" onClick={() => setShowModal(false)} disabled={savingLead}>
                 Cancel
               </Button>
-              <Button type="submit">Save Lead</Button>
+              <Button type="submit" disabled={savingLead || isUploading}>
+                {savingLead ? <><Loader2 size={16} className="animate-spin" aria-hidden="true" /> Saving...</> : 'Save Lead'}
+              </Button>
             </div>
           </form>
         </DialogContent>
