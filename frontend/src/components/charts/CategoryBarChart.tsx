@@ -37,7 +37,7 @@ export default function CategoryBarChart({ data, emptyMessage = 'No data yet.', 
         const widthPct = Math.max((datum.value / maxValue) * 100, datum.value > 0 ? 4 : 0);
         return (
           <div key={datum.key} className="flex items-center gap-3">
-            <div className="w-28 shrink-0 truncate text-xs font-semibold text-foreground sm:w-36" title={datum.label}>
+            <div className="w-28 shrink-0 break-words text-xs font-semibold leading-4 text-foreground sm:w-36" title={datum.label}>
               {datum.label}
             </div>
             <div className="flex min-w-0 flex-1 items-center gap-2">

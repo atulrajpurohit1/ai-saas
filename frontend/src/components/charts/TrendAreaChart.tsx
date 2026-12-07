@@ -15,7 +15,7 @@ interface TrendAreaChartProps {
 
 const WIDTH = 600;
 const HEIGHT = 220;
-const PADDING_X = 12;
+const PADDING_X = 32;
 const PADDING_TOP = 20;
 const PADDING_BOTTOM = 28;
 
@@ -80,7 +80,7 @@ export default function TrendAreaChart({ points, emptyMessage = 'No activity yet
         {gridLines.map((line) => (
           <g key={line.y}>
             <line x1={PADDING_X} y1={line.y} x2={WIDTH - PADDING_X} y2={line.y} stroke="#e5e7eb" strokeWidth={1} />
-            <text x={0} y={line.y - 4} fill="#9ca3af" fontSize={11}>{line.value}</text>
+            <text x={PADDING_X - 8} y={line.y - 4} fill="#6b7280" fontSize={11} textAnchor="end">{line.value}</text>
           </g>
         ))}
 
@@ -90,14 +90,14 @@ export default function TrendAreaChart({ points, emptyMessage = 'No activity yet
         {coords.map((c, i) => (
           <g key={c.label}>
             {i % labelEvery === 0 || i === coords.length - 1 ? (
-              <text x={c.x} y={HEIGHT - 8} fill="#9ca3af" fontSize={11} textAnchor="middle">
+              <text x={c.x} y={HEIGHT - 8} fill="#6b7280" fontSize={11} textAnchor={i === 0 ? 'start' : i === coords.length - 1 ? 'end' : 'middle'}>
                 {c.label}
               </text>
             ) : null}
             {i === coords.length - 1 && (
               <>
                 <circle cx={c.x} cy={c.y} r={4} fill={seriesColor} stroke="#ffffff" strokeWidth={2} />
-                <text x={c.x} y={c.y - 10} fill="#111827" fontSize={12} fontWeight={700} textAnchor="end">
+                <text x={c.x - 6} y={Math.max(c.y - 10, 12)} fill="#111827" fontSize={12} fontWeight={700} textAnchor="end">
                   {c.value}
                 </text>
               </>

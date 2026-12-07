@@ -29,7 +29,7 @@ export default function PageHeader({ title, description, icon: Icon, actions }: 
         </h1>
         {description && <p className="mt-2 text-sm leading-6 text-pretty text-muted-foreground sm:text-base">{description}</p>}
       </div>
-      {actions && <div className="grid w-full grid-cols-1 gap-2 [&>*]:min-h-10 [&>*]:min-w-0 [&>*]:justify-center min-[480px]:grid-cols-2 min-[480px]:[&>*:only-child]:col-span-2 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center sm:justify-end">{actions}</div>}
+      {actions && <div className="flex w-full flex-col gap-2 [&>*]:min-h-10 [&>*]:min-w-0 [&>*]:w-full [&>*]:justify-center [&>div]:flex-wrap [&>div]:gap-2 [&>div>*]:min-h-10 [&>div>*]:flex-1 min-[480px]:flex-row sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center sm:justify-end sm:[&>*]:w-auto sm:[&>div>*]:flex-none">{actions}</div>}
     </div>
   );
 }

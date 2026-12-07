@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -28,12 +28,14 @@ export default function SearchField({
   label?: string;
   className?: string;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <label className={cn('block space-y-1', className)}>
       <span className="text-eyebrow">{label}</span>
       <div className="group relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" size={16} />
         <Input
+          ref={inputRef}
           type="text"
           autoComplete="off"
           autoCapitalize="none"
@@ -52,7 +54,7 @@ export default function SearchField({
         {value && (
           <button
             type="button"
-            onClick={() => onChange('')}
+            onClick={() => { onChange(''); inputRef.current?.focus(); }}
             aria-label="Clear search"
             className="absolute right-0 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
           >

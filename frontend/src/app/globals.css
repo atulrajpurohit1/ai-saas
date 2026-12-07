@@ -544,6 +544,12 @@ select.text-white {
     display: block;
   }
 
+  .responsive-table td[data-label="Actions"] > div,
+  .responsive-table td[data-label="Action"] > div {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
   .responsive-table td[data-label="Actions"]::before {
     display: block;
     margin-bottom: 0.5rem;

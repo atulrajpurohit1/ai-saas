@@ -8,6 +8,8 @@ import PageHeader from '@/components/PageHeader';
 import EmptyState from '@/components/EmptyState';
 import LoadingState from '@/components/LoadingState';
 import ErrorState from '@/components/ErrorState';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import Pagination from '@/components/Pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -70,6 +72,7 @@ const STATUS_OPTIONS = [
   { value: 'closed', label: 'Closed' },
 ] as const;
 type LeadSort = 'newest' | 'oldest' | 'name' | 'score';
+const LEADS_PER_PAGE = 10;
 
 export default function LeadsPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -85,6 +88,9 @@ export default function LeadsPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [savingStatusId, setSavingStatusId] = useState<string | null>(null);
   const [savingLead, setSavingLead] = useState(false);
+  const [page, setPage] = useState(1);
+  const [confirmTarget, setConfirmTarget] = useState<{ kind: 'delete' | 'convert'; lead: Lead } | null>(null);
+  const [convertingId, setConvertingId] = useState<string | null>(null);
 
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -131,8 +137,6 @@ export default function LeadsPage() {
   };
 
   const handleDeleteLead = async (leadId: string, leadName: string) => {
-    if (!confirm(`Delete lead "${leadName}"? This can't be undone.`)) return;
-
     setDeletingId(leadId);
     try {
       await api.delete(`leads/${leadId}`);
@@ -142,6 +146,21 @@ export default function LeadsPage() {
       toast.error(getApiErrorMessage(err, 'Could not delete lead.'));
     } finally {
       setDeletingId(null);
+      setConfirmTarget(null);
+    }
+  };
+
+  const handleConvertLead = async (lead: Lead) => {
+    setConvertingId(lead.id);
+    try {
+      await api.post(`deals/convert/${lead.id}`);
+      toast.success(`${lead.name} converted to a deal.`);
+      await fetchLeads();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Could not convert lead.'));
+    } finally {
+      setConvertingId(null);
+      setConfirmTarget(null);
     }
   };
 
@@ -212,6 +231,10 @@ export default function LeadsPage() {
     });
   }, [leads, searchQuery, statusFilter, sortBy]);
   const hasActiveFilters = Boolean(searchQuery.trim() || statusFilter !== 'all');
+  const pageCount = Math.ceil(filteredLeads.length / LEADS_PER_PAGE);
+  const currentPage = Math.min(page, Math.max(pageCount, 1));
+  const visibleLeads = filteredLeads.slice((currentPage - 1) * LEADS_PER_PAGE, currentPage * LEADS_PER_PAGE);
+  const clearFilters = () => { setSearchQuery(''); setStatusFilter('all'); setPage(1); };
 
   return (
     <DashboardLayout requiredModule="LEAD_GEN">
@@ -249,11 +272,12 @@ export default function LeadsPage() {
               aria-label="Search leads by name, company, email, or phone"
               placeholder="Search name, company, email, or phone"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
               onKeyDown={(e) => {
                 if (e.key === 'Escape' && searchQuery) {
                   e.preventDefault();
                   setSearchQuery('');
+                  setPage(1);
                 }
               }}
               className={cn('h-11 pl-9', searchQuery && 'pr-9')}
@@ -261,7 +285,7 @@ export default function LeadsPage() {
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                onClick={() => { setSearchQuery(''); setPage(1); }}
                 aria-label="Clear search"
                 className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
               >
@@ -274,7 +298,7 @@ export default function LeadsPage() {
             <select
               aria-label="Sort leads"
               value={sortBy}
-              onChange={(event) => setSortBy(event.target.value as LeadSort)}
+              onChange={(event) => { setSortBy(event.target.value as LeadSort); setPage(1); }}
               className="h-11 w-full appearance-none rounded-lg border border-border bg-background pl-9 pr-9 text-sm font-medium text-foreground outline-none transition-colors hover:border-primary/30 focus-visible:ring-2 focus-visible:ring-ring/50 md:w-44"
             >
               <option value="newest">Newest first</option>
@@ -291,7 +315,7 @@ export default function LeadsPage() {
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => setStatusFilter(option.value)}
+                  onClick={() => { setStatusFilter(option.value); setPage(1); }}
                   aria-pressed={statusFilter === option.value}
                   className={cn('inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50', statusFilter === option.value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground')}
                 >
@@ -303,7 +327,7 @@ export default function LeadsPage() {
           {!loading && !loadError && leads.length > 0 && (
             <div className="mt-4 flex min-h-7 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <p role="status" aria-live="polite">Showing <strong className="font-semibold text-foreground">{filteredLeads.length}</strong> of {leads.length} leads</p>
-              {hasActiveFilters && <button type="button" onClick={() => { setSearchQuery(''); setStatusFilter('all'); }} className="inline-flex min-h-8 items-center gap-1 font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"><X size={13} aria-hidden="true" /> Clear filters</button>}
+              {hasActiveFilters && <button type="button" onClick={clearFilters} className="inline-flex min-h-8 items-center gap-1 font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"><X size={13} aria-hidden="true" /> Clear filters</button>}
             </div>
           )}
         </div>
@@ -340,14 +364,14 @@ export default function LeadsPage() {
             title="No matching leads"
             description="No leads match these filters. Try another search or status."
             action={
-              <Button variant="outline" onClick={() => { setSearchQuery(''); setStatusFilter('all'); }}>
+              <Button variant="outline" onClick={clearFilters}>
                 <X size={16} />
                 Clear filters
               </Button>
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div>
             <Table className="responsive-table">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -360,7 +384,7 @@ export default function LeadsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredLeads.map((lead) => {
+                {visibleLeads.map((lead) => {
                   const assessment = lead.salesAssessments?.[0];
                   // Prospect-imported leads often have no distinct contact name
                   // (it falls back to the company name) - showing the same
@@ -441,18 +465,11 @@ export default function LeadsPage() {
                             variant="outline"
                             size="sm"
                             className="border-success/20 bg-success-wash text-success hover:bg-success-wash hover:text-success"
-                            onClick={async () => {
-                              if (confirm('Convert this lead to a deal?')) {
-                                try {
-                                  await api.post(`deals/convert/${lead.id}`);
-                                  toast.success(`${lead.name} converted to a deal.`);
-                                  await fetchLeads();
-                                } catch (err) {
-                                  toast.error(getApiErrorMessage(err, 'Could not convert lead.'));
-                                }
-                              }
-                            }}
+                            disabled={convertingId === lead.id}
+                            onClick={() => setConfirmTarget({ kind: 'convert', lead })}
+                            aria-label={`Convert ${lead.name} to a deal`}
                           >
+                            {convertingId === lead.id ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
                             Convert
                           </Button>
                           <Button
@@ -460,7 +477,7 @@ export default function LeadsPage() {
                             size="sm"
                             className="border-error/20 bg-error-wash text-error hover:bg-error-wash hover:text-error"
                             disabled={deletingId === lead.id}
-                            onClick={() => handleDeleteLead(lead.id, lead.name)}
+                            onClick={() => setConfirmTarget({ kind: 'delete', lead })}
                             aria-label={`Delete ${lead.name}`}
                           >
                             {deletingId === lead.id ? (
@@ -478,7 +495,29 @@ export default function LeadsPage() {
             </Table>
           </div>
         )}
+        <Pagination
+          page={currentPage}
+          pageCount={pageCount}
+          onPageChange={setPage}
+          summary={`Showing ${filteredLeads.length ? (currentPage - 1) * LEADS_PER_PAGE + 1 : 0}–${Math.min(currentPage * LEADS_PER_PAGE, filteredLeads.length)} of ${filteredLeads.length} leads`}
+        />
       </div>
+
+      <ConfirmDialog
+        open={confirmTarget !== null}
+        onOpenChange={(open) => { if (!open) setConfirmTarget(null); }}
+        title={confirmTarget?.kind === 'delete' ? `Delete ${confirmTarget.lead.name}?` : `Convert ${confirmTarget?.lead.name} to a deal?`}
+        description={confirmTarget?.kind === 'delete' ? 'This lead will be permanently deleted.' : 'This creates a deal from the lead.'}
+        confirmLabel={confirmTarget?.kind === 'delete' ? 'Delete lead' : 'Convert to deal'}
+        destructive={confirmTarget?.kind === 'delete'}
+        loading={Boolean(deletingId || convertingId)}
+        onConfirm={() => {
+          if (!confirmTarget) return;
+          return confirmTarget.kind === 'delete'
+            ? handleDeleteLead(confirmTarget.lead.id, confirmTarget.lead.name)
+            : handleConvertLead(confirmTarget.lead);
+        }}
+      />
 
       <Dialog open={showModal} onOpenChange={setShowModal}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">

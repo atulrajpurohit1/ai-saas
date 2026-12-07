@@ -30,6 +30,10 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
   const [navQuery, setNavQuery] = useState('');
 
   useEffect(() => {
+    setNavQuery('');
+  }, [pathname]);
+
+  useEffect(() => {
     const focusNavigationSearch = (event: KeyboardEvent) => {
       const target = event.target;
       const isTyping = target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
@@ -287,7 +291,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
             </button>
           )}
         </div>
-        {!searchTerm && <p className="px-1 pt-1.5 text-[11px] text-muted-foreground">Press / to find a page</p>}
+        {!searchTerm && <p className="hidden px-1 pt-1.5 text-[11px] text-muted-foreground lg:block">Press / to find a page</p>}
         {searchTerm && (
           <p className="px-1 pt-2 text-xs text-muted-foreground" role="status" aria-live="polite">
             {resultCount} {resultCount === 1 ? 'page' : 'pages'} found
