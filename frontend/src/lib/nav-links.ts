@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   CalendarClock,
   Activity,
+  ChartNoAxesCombined,
   Navigation,
   FileWarning,
   ClipboardList,
@@ -90,6 +91,7 @@ export const NAV_GROUPS: NavGroup[] = [
     links: [
       { href: '/guards', label: 'Guards', icon: ShieldCheck, permissions: ['guards.view'] },
       { href: '/guards/compliance', label: 'Guard Compliance', icon: FileCheck2, permissions: ['guards.view'] },
+      { href: '/guard-performance', label: 'Officer Performance', icon: ChartNoAxesCombined, permissions: ['guards.view'] },
       { href: '/patrol/checkpoints', label: 'Patrols', icon: Navigation, permissions: ['patrols.view'] },
       { href: '/patrol/routes', label: 'Patrol Routes', icon: Route, permissions: ['patrols.view'] },
       { href: '/patrol/monitor', label: 'Patrol Monitor', icon: Radar, permissions: ['patrols.view'] },

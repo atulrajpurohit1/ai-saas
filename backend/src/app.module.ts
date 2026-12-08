@@ -61,6 +61,7 @@ import { FieldPermissionsModule } from './field-permissions/field-permissions.mo
 import { ProspectSearchModule } from './prospect-search/prospect-search.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { GuardComplianceModule } from './guard-compliance/guard-compliance.module';
+import { GuardPerformanceModule } from './guard-performance/guard-performance.module';
 import { EmergencyAlertsModule } from './emergency-alerts/emergency-alerts.module';
 import { ClientComplianceModule } from './client-compliance/client-compliance.module';
 import { AccountSecurityModule } from './account-security/account-security.module';
@@ -76,6 +77,7 @@ import { AccountSecurityModule } from './account-security/account-security.modul
     RolesModule,
     DashboardModule,
     GuardComplianceModule,
+    GuardPerformanceModule,
     EmergencyAlertsModule,
     ClientComplianceModule,
     FieldPermissionsModule,

@@ -266,6 +266,7 @@ const ROUTE_SERVICE: Record<string, ServiceModuleKey> = {
   '/sales-accelerator': 'LEAD_GEN',
 
   '/guards': 'GUARD_TOUR',
+  '/guard-performance': 'GUARD_TOUR',
   '/patrol': 'GUARD_TOUR',
   '/incidents': 'GUARD_TOUR',
   '/reports': 'GUARD_TOUR',
