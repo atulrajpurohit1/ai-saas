@@ -32,7 +32,6 @@ import {
   ChevronRight,
   UserX,
   ArrowRight,
-  Sparkles,
 } from 'lucide-react';
 
 interface ActivityItem {
@@ -257,21 +256,12 @@ export default function DashboardPage() {
         <div className="dashboard-hero-glow" aria-hidden="true" />
         <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-xl">
-            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/85">
-              <Sparkles size={13} aria-hidden="true" /> Pipeline overview
-            </p>
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl lg:text-4xl">
               Welcome back, {user?.name?.split(' ')[0] || 'there'}.
             </h2>
             <p className="mt-2 max-w-md text-sm leading-6 text-white/80 sm:text-base">
               Your leads, deals, and next steps in one place.
             </p>
-            {!loading && summaryLoaded && summary && (
-              <p className="mt-5 inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white/90">
-                <span className="size-2 rounded-full bg-emerald-300" aria-hidden="true" />
-                {summary.leads.last7Days.toLocaleString()} new lead{summary.leads.last7Days === 1 ? '' : 's'} in the last 7 days
-              </p>
-            )}
           </div>
           {(can(['leads.view', 'leads.create']) || can('deals.view')) && (
             <div className="flex flex-wrap gap-2">
