@@ -304,6 +304,7 @@ describe('GuardPortalService check-in window', () => {
   let service: GuardPortalService;
   let audit: { log: jest.Mock };
   let tx: {
+    assignment: { count: jest.Mock };
     attendanceEvent: { create: jest.Mock; count: jest.Mock };
     shift: { update: jest.Mock };
     timesheet: { upsert: jest.Mock };
@@ -317,6 +318,7 @@ describe('GuardPortalService check-in window', () => {
 
   beforeEach(() => {
     tx = {
+      assignment: { count: jest.fn().mockResolvedValue(1) },
       attendanceEvent: {
         create: jest.fn(({ data }) =>
           Promise.resolve({ id: 'ev-1', timestamp: data.timestamp ?? new Date() }),
@@ -362,6 +364,16 @@ describe('GuardPortalService check-in window', () => {
 
     expect(result.attendanceStatus).toBe('checked_in');
     expect(tx.attendanceEvent.create).toHaveBeenCalled();
+  });
+
+  it('refuses a check-in if the assignment was removed before the transaction', async () => {
+    at(2026, 10, 14, 21, 30);
+    tx.assignment.count.mockResolvedValue(0);
+
+    await expect(service.checkIn(tenantId, guardId, shiftId)).rejects.toThrow(
+      'You are no longer assigned to this shift',
+    );
+    expect(tx.attendanceEvent.create).not.toHaveBeenCalled();
   });
 
   it('refuses a check-in before the window opens, and says when it does', async () => {

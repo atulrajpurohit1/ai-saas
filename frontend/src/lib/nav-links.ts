@@ -95,6 +95,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/patrol/checkpoints', label: 'Patrols', icon: Navigation, permissions: ['patrols.view'] },
       { href: '/patrol/routes', label: 'Patrol Routes', icon: Route, permissions: ['patrols.view'] },
       { href: '/patrol/monitor', label: 'Patrol Monitor', icon: Radar, permissions: ['patrols.view'] },
+      { href: '/command-center', label: 'Command Center', icon: Activity, permissions: ['shifts.view', 'incidents.view', 'patrols.view'] },
       { href: '/incidents', label: 'Incidents', icon: FileWarning, permissions: ['incidents.view'] },
       { href: '/emergency-alerts', label: 'Emergency Alerts', icon: Siren, permissions: ['incidents.view'] },
       { href: '/reports', label: 'Reports', icon: ClipboardList, permissions: ['reports.view'] },

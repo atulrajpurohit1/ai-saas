@@ -267,6 +267,7 @@ const ROUTE_SERVICE: Record<string, ServiceModuleKey> = {
 
   '/guards': 'GUARD_TOUR',
   '/guard-performance': 'GUARD_TOUR',
+  '/command-center': 'GUARD_TOUR',
   '/patrol': 'GUARD_TOUR',
   '/incidents': 'GUARD_TOUR',
   '/reports': 'GUARD_TOUR',

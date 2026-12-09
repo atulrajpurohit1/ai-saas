@@ -353,6 +353,12 @@ export class GuardPortalService {
 
     try {
       const event = await this.prisma.$transaction(async (tx) => {
+        const stillAssigned = await tx.assignment.count({
+          where: { id: assignment.id, shiftId, guardId },
+        });
+        if (!stillAssigned) {
+          throw new BadRequestException('You are no longer assigned to this shift');
+        }
         const attendanceEvent = await tx.attendanceEvent.create({
           data: {
             tenantId,
@@ -370,7 +376,7 @@ export class GuardPortalService {
         });
 
         return attendanceEvent;
-      });
+      }, { isolationLevel: 'Serializable' });
 
       await this.auditService.log({
         tenantId,

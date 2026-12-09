@@ -845,6 +845,7 @@ model Guard {
   syncQueues        GuardSyncQueue[]
   complianceRecords GuardCompliance[]
   emergencyAlerts   EmergencyAlert[]
+  callOffs          ShiftCallOff[]
 
   @@index([tenantId])
   @@index([branchId])
@@ -903,10 +904,27 @@ model Shift {
   timesheets       Timesheet[]
   createdAt        DateTime          @default(now())
   patrolRuns       PatrolRun[]
+  callOffs         ShiftCallOff[]
 
   @@index([tenantId])
   @@index([branchId])
   @@index([siteId])
+}
+
+model ShiftCallOff {
+  id           String   @id @default(uuid())
+  tenantId     String   @map("tenant_id")
+  shiftId      String   @map("shift_id")
+  shift        Shift    @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  guardId      String   @map("guard_id")
+  guard        Guard    @relation(fields: [guardId], references: [id], onDelete: Cascade)
+  reason       String?
+  reportedById String   @map("reported_by_id")
+  reportedAt   DateTime @default(now()) @map("reported_at")
+
+  @@unique([shiftId, guardId])
+  @@index([tenantId, reportedAt])
+  @@map("ShiftCallOff")
 }
 
 model Assignment {
