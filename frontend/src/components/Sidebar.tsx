@@ -285,7 +285,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
               type="button"
               onClick={() => { setNavQuery(''); searchRef.current?.focus(); }}
               aria-label="Clear navigation search"
-              className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -325,7 +325,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
           <div className="px-3 py-6 text-center">
             <p className="text-sm font-medium text-foreground">No matching pages</p>
             <p className="mt-1 text-xs text-muted-foreground">Try a different name or section.</p>
-            <button type="button" onClick={() => { setNavQuery(''); searchRef.current?.focus(); }} className="mt-3 min-h-10 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-primary/8">Clear search</button>
+            <button type="button" onClick={() => { setNavQuery(''); searchRef.current?.focus(); }} className="mt-3 min-h-10 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-primary/8 focus-visible:outline-2 focus-visible:outline-primary">Clear search</button>
           </div>
         )}
       </nav>
@@ -391,6 +391,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
           const logoutButton = (
             <button
               onClick={logout}
+              aria-label="Logout"
               className={cn(
                 'flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium text-error transition-colors hover:bg-error-wash active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100',
                 collapsed && 'lg:justify-center',

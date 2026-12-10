@@ -80,22 +80,28 @@ export default function AiEvaluationPanel({ rfpId, initialEvaluation }: AiEvalua
           AI Proposal Evaluation
         </h3>
         {canEvaluate && (
-          <button
-            type="button"
-            onClick={handleGenerate}
-            disabled={generating || submittedCount === 0}
-            title={submittedCount === 0 ? 'At least one vendor must submit a proposal first' : undefined}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {generating ? <Loader2 className="animate-spin" size={14} /> : <Sparkles size={14} />}
-            {generating ? 'Generating...' : evaluation ? 'Regenerate Evaluation' : 'Generate Evaluation'}
-          </button>
+          <div className="flex flex-col items-start gap-1 sm:items-end">
+            <button
+              type="button"
+              onClick={handleGenerate}
+              disabled={generating || submittedCount === 0}
+              aria-busy={generating}
+              aria-describedby={!loadingSubmissions && submittedCount === 0 ? 'evaluation-requirement' : undefined}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {generating ? <Loader2 className="animate-spin motion-reduce:animate-none" size={14} aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+              {generating ? 'Generating...' : evaluation ? 'Regenerate Evaluation' : 'Generate Evaluation'}
+            </button>
+            {!loadingSubmissions && submittedCount === 0 && (
+              <p id="evaluation-requirement" className="text-xs text-muted-foreground">Available after a vendor submits a proposal.</p>
+            )}
+          </div>
         )}
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center gap-3 rounded-2xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-300">
-          <AlertTriangle size={16} />
+        <div role="alert" className="mb-4 flex items-center gap-3 rounded-2xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-300">
+          <AlertTriangle size={16} aria-hidden="true" />
           {error}
         </div>
       )}
@@ -115,7 +121,10 @@ export default function AiEvaluationPanel({ rfpId, initialEvaluation }: AiEvalua
             {loadingSubmissions ? (
               <tr>
                 <td colSpan={5} className="px-4 py-6 text-center text-sm text-slate-500">
-                  <Loader2 className="mx-auto animate-spin text-indigo-300" size={18} />
+                  <span role="status" className="inline-flex items-center gap-2">
+                    <Loader2 className="animate-spin text-indigo-300 motion-reduce:animate-none" size={18} aria-hidden="true" />
+                    Loading vendor proposals...
+                  </span>
                 </td>
               </tr>
             ) : submissions.length === 0 ? (

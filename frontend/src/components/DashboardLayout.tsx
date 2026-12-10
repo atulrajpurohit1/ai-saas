@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import Sidebar from '@/components/Sidebar';
 import CommandPalette from '@/components/CommandPalette';
@@ -45,6 +45,7 @@ function UserMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -72,8 +73,9 @@ function UserMenu() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
+        aria-controls={menuId}
         aria-label="Account menu"
-        className="group flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 transition hover:bg-black/[0.03] active:scale-95 motion-reduce:active:scale-100"
+        className="group flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 transition hover:bg-black/[0.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-95 motion-reduce:active:scale-100"
       >
         <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary ring-1 ring-inset ring-primary/15 transition-shadow group-hover:ring-primary/40">
           {user?.name?.charAt(0) || 'U'}
@@ -84,7 +86,7 @@ function UserMenu() {
         />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-40 mt-2 w-56 origin-top-right animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 rounded-lg border border-border bg-card p-1.5 shadow-lg">
+        <div id={menuId} className="absolute right-0 top-full z-40 mt-2 w-56 origin-top-right animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 rounded-lg border border-border bg-card p-1.5 shadow-lg">
           <div className="border-b border-border px-2.5 py-2">
             <p className="truncate text-sm font-semibold text-foreground" title={user?.name || undefined}>{user?.name}</p>
             <p className="truncate text-xs text-muted-foreground" title={user?.email || undefined}>{user?.email}</p>
@@ -97,7 +99,7 @@ function UserMenu() {
           <Link
             href="/settings/security"
             onClick={() => setOpen(false)}
-            className="mt-1 flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+            className="mt-1 flex min-h-10 items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
           >
             <ShieldCheck size={15} aria-hidden="true" />
             Account security
@@ -105,7 +107,7 @@ function UserMenu() {
           <button
             type="button"
             onClick={logout}
-            className="mt-1 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm font-medium text-error transition-colors hover:bg-error-wash"
+            className="mt-1 flex min-h-10 w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm font-medium text-error transition-colors hover:bg-error-wash focus-visible:outline-2 focus-visible:outline-error"
           >
             <LogOut size={15} />
             Logout

@@ -53,7 +53,7 @@ export default function DetailHeader({
             {meta}
           </div>
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex w-full flex-wrap items-center gap-2 [&>*]:min-h-10 max-[479px]:[&>*]:flex-1 max-[479px]:[&>*]:justify-center sm:w-auto sm:shrink-0 sm:justify-end">{actions}</div>}
       </div>
     </div>
   );
