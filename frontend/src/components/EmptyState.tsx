@@ -19,7 +19,7 @@ export default function EmptyState({ icon: Icon, title, description, action, cla
   return (
     <div
       className={cn(
-        'flex animate-in fade-in-0 zoom-in-95 flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-border bg-gradient-to-b from-card to-muted/50 px-5 py-10 text-center sm:px-6 sm:py-16',
+        'flex animate-in fade-in-0 zoom-in-95 flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-border bg-gradient-to-b from-card to-muted/50 px-5 py-10 text-center motion-reduce:animate-none sm:px-6 sm:py-16',
         className,
       )}
     >

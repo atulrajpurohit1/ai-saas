@@ -42,10 +42,13 @@ function greeting() {
 
 function UserMenu() {
   const { user, logout } = useAuth();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuId = useId();
+
+  useEffect(() => setOpen(false), [pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -80,6 +83,7 @@ function UserMenu() {
         <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary ring-1 ring-inset ring-primary/15 transition-shadow group-hover:ring-primary/40">
           {user?.name?.charAt(0) || 'U'}
         </div>
+        <span className="hidden max-w-32 truncate text-sm font-semibold text-foreground xl:block">{user?.name}</span>
         <ChevronDown
           size={14}
           className={`text-muted-foreground transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
@@ -359,7 +363,7 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
-                className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-muted-foreground transition hover:border-primary/30 hover:bg-muted hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100"
+                className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-muted-foreground transition hover:border-primary/30 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98] motion-reduce:active:scale-100"
               >
                 <Search size={14} />
                 <span className="hidden sm:inline">Search pages and actions</span>

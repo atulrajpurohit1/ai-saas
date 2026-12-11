@@ -25,7 +25,7 @@ export default function SectionHeader({ title, description, actions, className }
             with the title text rather than sitting under the bar. */}
         {description && <p className="mt-0.5 pl-3 text-sm text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 [&>*]:min-h-10 max-[479px]:[&>*]:flex-1 max-[479px]:[&>*]:justify-center sm:w-auto sm:shrink-0 sm:justify-end">{actions}</div>}
     </div>
   );
 }

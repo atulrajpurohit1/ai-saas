@@ -154,8 +154,9 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
           onClose?.();
         }}
         aria-current={isActive ? 'page' : undefined}
+        aria-label={collapsed ? link.label : undefined}
         className={cn(
-          'group relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm transition-[color,background-color,transform] duration-150 motion-reduce:transition-none',
+          'group relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm transition-[color,background-color,transform] duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary motion-reduce:transition-none',
           collapsed && 'lg:justify-center lg:px-2',
           isActive
             ? 'bg-primary/10 font-semibold text-primary shadow-[inset_0_0_0_1px_rgba(224,34,31,0.10)]'
@@ -337,7 +338,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
               <button
                 type="button"
                 onClick={toggleCollapsed}
-                className="flex w-full items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold text-muted-foreground transition hover:bg-black/[0.03] hover:text-foreground active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold text-muted-foreground transition hover:bg-black/[0.03] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
                 aria-label="Expand sidebar"
               >
                 <PanelLeftOpen size={17} />
@@ -349,7 +350,7 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
           <button
             type="button"
             onClick={toggleCollapsed}
-            className="flex w-full items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold text-muted-foreground transition hover:bg-black/[0.03] hover:text-foreground active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold text-muted-foreground transition hover:bg-black/[0.03] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100"
             aria-label="Collapse sidebar"
           >
             <PanelLeftClose size={17} />

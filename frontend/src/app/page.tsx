@@ -48,10 +48,11 @@ const getTimestamp = (value?: string | null) => {
   return Number.isNaN(timestamp) ? 0 : timestamp;
 };
 
-const formatRelativeTime = (timestamp: number) => {
+const formatRelativeTime = (timestamp: number, now: number | null) => {
   if (!timestamp) return 'recently';
+  if (now === null) return fmtDate(timestamp);
 
-  const elapsedMs = Date.now() - timestamp;
+  const elapsedMs = Math.max(0, now - timestamp);
   if (elapsedMs < 60_000) return 'just now';
 
   const minutes = Math.floor(elapsedMs / 60_000);
@@ -134,6 +135,13 @@ export default function DashboardPage() {
   const [retryCount, setRetryCount] = useState(0);
   const [trendRange, setTrendRange] = useState<4 | 8>(8);
   const [activityKind, setActivityKind] = useState<'all' | ActivityItem['kind']>('all');
+  const [currentTime, setCurrentTime] = useState<number | null>(null);
+
+  useEffect(() => {
+    setCurrentTime(Date.now());
+    const interval = window.setInterval(() => setCurrentTime(Date.now()), 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     const fetchDashboard = async () => {
@@ -345,7 +353,7 @@ export default function DashboardPage() {
       {!loading && hasModule('FINANCE') && (summary?.noShowsToday ?? 0) > 0 && (
         <Link
           href="/shifts"
-          className="dashboard-enter group mb-7 flex items-center gap-4 rounded-[1.25rem] border border-error/30 bg-error-wash p-5 shadow-sm transition hover:border-error/50 hover:shadow-md active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100"
+          className="dashboard-enter group mb-7 flex flex-wrap items-center gap-4 rounded-[1.25rem] border border-error/30 bg-error-wash p-5 shadow-sm transition hover:border-error/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100"
         >
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-error/10 text-error ring-1 ring-inset ring-error/20">
             <UserX size={21} />
@@ -355,14 +363,12 @@ export default function DashboardPage() {
               {summary?.noShowsToday} no-show{summary?.noShowsToday === 1 ? '' : 's'} today
             </p>
             <p className="text-xs text-muted-foreground">
-              An assigned guard has not checked in. Open Shifts to see who.
+              {summary?.noShowsToday === 1 ? 'An assigned guard has' : 'Assigned guards have'} not checked in.
             </p>
           </div>
-          <ChevronRight
-            size={18}
-            className="ml-auto shrink-0 -translate-x-1 text-error opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100 motion-reduce:transition-none motion-reduce:translate-x-0"
-            aria-hidden="true"
-          />
+          <span className="ml-auto inline-flex min-h-10 items-center gap-1 rounded-lg border border-error/25 bg-card px-3 text-xs font-semibold text-error group-hover:border-error/50">
+            Review shifts <ChevronRight size={15} aria-hidden="true" />
+          </span>
         </Link>
       )}
 
@@ -417,9 +423,9 @@ export default function DashboardPage() {
 
       <div className="mb-7 grid grid-cols-1 gap-4 xl:grid-cols-5">
         <div className="dashboard-enter dashboard-chart rounded-[1.25rem] border border-border bg-card p-5 shadow-sm sm:p-6 xl:col-span-3" style={{ animationDelay: '320ms' }}>
-          <div className="mb-5 flex items-start gap-3">
+          <div className="mb-5 flex flex-wrap items-start gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary"><TrendingUp size={18} /></span>
-            <div>
+            <div className="min-w-[8rem] flex-1">
               <h3 className="text-base font-semibold text-foreground">Lead trend</h3>
               <p className="text-xs text-muted-foreground">New leads, week by week</p>
             </div>
@@ -539,20 +545,20 @@ export default function DashboardPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground group-hover:text-primary">{activity.title}</p>
                     <p className="truncate text-xs text-muted-foreground">{activity.subject}</p>
-                    <p className="mt-1 text-[11px] text-muted-foreground sm:hidden">{formatRelativeTime(activity.timestamp)}</p>
+                    <time dateTime={new Date(activity.timestamp).toISOString()} title={formatDateTime(activity.timestamp)} className="mt-1 block text-[11px] text-muted-foreground sm:hidden">{formatRelativeTime(activity.timestamp, currentTime)}</time>
                   </div>
                   {activity.timestamp ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <span className="hidden shrink-0 cursor-default text-xs text-muted-foreground sm:inline">
-                          {formatRelativeTime(activity.timestamp)}
-                        </span>
+                        <time dateTime={new Date(activity.timestamp).toISOString()} className="hidden shrink-0 cursor-default text-xs text-muted-foreground sm:inline">
+                          {formatRelativeTime(activity.timestamp, currentTime)}
+                        </time>
                       </TooltipTrigger>
                       <TooltipContent side="top">{formatDateTime(activity.timestamp)}</TooltipContent>
                     </Tooltip>
                   ) : (
                     <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-                      {formatRelativeTime(activity.timestamp)}
+                      {formatRelativeTime(activity.timestamp, currentTime)}
                     </span>
                   )}
                   <ChevronRight
