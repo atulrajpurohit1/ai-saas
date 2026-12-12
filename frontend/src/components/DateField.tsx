@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { cn } from '@/lib/utils';
 
 interface DateFieldProps {
   /** ISO date (yyyy-mm-dd) or '' — the shape the backend expects. */
@@ -96,7 +97,8 @@ export default function DateField({
     setText(formatted);
 
     const message = dateMessage(formatted);
-    setValidationMessage(message);
+    // Wait until a full date is entered before reporting a typing error.
+    setValidationMessage(digits.length === 8 ? message : '');
 
     if (!message) {
       const iso = displayToIso(formatted);
@@ -107,10 +109,7 @@ export default function DateField({
     // Never leave the previous valid date in form state when the field now
     // contains an incomplete or impossible date. This prevents a stale value
     // from being submitted while the visible input is invalid.
-    if (formatted === '') {
-      onChange('');
-    }
-    if (formatted !== '') onChange('');
+    onChange('');
   };
 
   return (
@@ -122,13 +121,14 @@ export default function DateField({
         autoComplete="off"
         placeholder="DD-MM-YYYY"
         maxLength={10}
-        className={className}
+        className={cn('h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs outline-none transition hover:border-ring/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 aria-invalid:border-error', className)}
         value={text}
         onFocus={() => {
           isFocused.current = true;
         }}
         onBlur={() => {
           isFocused.current = false;
+          setValidationMessage(dateMessage(text));
         }}
         onChange={(e) => handleChange(e.target.value)}
         required={required}

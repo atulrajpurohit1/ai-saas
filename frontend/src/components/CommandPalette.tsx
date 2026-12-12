@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, X, CornerDownLeft, Clock, Zap } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -58,6 +58,7 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
   const [activeIndex, setActiveIndex] = useState(0);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const listId = useId();
 
   useEffect(() => {
     if (!open) setQuery('');
@@ -161,7 +162,7 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
             onKeyDown={(event) => {
               if (event.key === 'ArrowDown') {
                 event.preventDefault();
-                setActiveIndex((i) => Math.min(i + 1, flatItems.length - 1));
+                setActiveIndex((i) => flatItems.length ? Math.min(i + 1, flatItems.length - 1) : 0);
               } else if (event.key === 'ArrowUp') {
                 event.preventDefault();
                 setActiveIndex((i) => Math.max(i - 1, 0));
@@ -172,6 +173,11 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
             }}
             placeholder="Search pages and actions…"
             aria-label="Search pages and actions"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-activedescendant={flatItems[activeIndex] ? `${listId}-item-${activeIndex}` : undefined}
             className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground sm:text-sm"
           />
           {query && (
@@ -187,14 +193,15 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
         <div className="border-b border-border px-4 py-2 text-sm text-muted-foreground" role="status" aria-live="polite">
           {query.trim() ? `${flatItems.length} ${flatItems.length === 1 ? 'result' : 'results'}` : 'Choose a page or action'}
         </div>
-        <div ref={listRef} className="max-h-[60vh] overflow-y-auto p-2">
+        <div id={listId} ref={listRef} role="listbox" aria-label="Pages and actions" className="max-h-[60vh] overflow-y-auto p-2">
           {flatItems.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-              No pages or actions match &ldquo;{query}&rdquo;.
-            </p>
+            <div className="px-3 py-6 text-center text-sm text-muted-foreground">
+              <p>No pages or actions match &ldquo;{query}&rdquo;.</p>
+              <button type="button" onClick={() => { setQuery(''); searchRef.current?.focus(); }} className="mt-3 min-h-10 rounded-lg px-3 font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary">Clear search</button>
+            </div>
           ) : (
             navGroups.map((group) => (
-              <div key={group.label} className="mb-1">
+              <div key={group.label} role="group" aria-label={group.label} className="mb-1">
                 <p className="flex items-center gap-1.5 px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   {group.label === 'Quick actions' && <Zap size={11} aria-hidden="true" />}
                   {group.label}
@@ -207,12 +214,15 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
                   return (
                     <button
                       key={item.key}
+                      id={`${listId}-item-${index}`}
+                      role="option"
+                      aria-selected={isActive}
                       type="button"
                       data-index={index}
                       onClick={() => go(item)}
                       onMouseMove={() => setActiveIndex(index)}
                       className={cn(
-                        'group flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
+                        'group flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary',
                         isActive ? 'bg-primary/8 text-primary' : 'text-foreground',
                       )}
                     >

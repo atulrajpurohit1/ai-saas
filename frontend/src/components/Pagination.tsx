@@ -54,6 +54,7 @@ export default function Pagination({ page, pageCount, onPageChange, summary, cla
           </>
         )}
       </p>
+      {summary && <span className="sr-only" aria-live="polite">Page {page} of {pageCount}</span>}
       <div className="flex max-w-full items-center gap-1 sm:gap-2">
         {/* Jump to the first page - reaches the start in one click when the
             numbered jumps are hidden (narrow screens) or far away. */}

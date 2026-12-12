@@ -1,10 +1,10 @@
 'use client';
 
-import React from 'react';
-import { CalendarDays } from 'lucide-react';
+import React, { useId } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
+import { isoToDisplay } from '@/components/DateField';
 
 export interface DateTimeFieldProps {
   label: string;
@@ -48,14 +48,16 @@ export default function DateTimeField({
   className,
 }: DateTimeFieldProps) {
   const fieldId = id ?? `dt-${label.replace(/\s+/g, '-').toLowerCase()}`;
+  const errorId = useId();
 
   const readable = React.useMemo(() => {
     if (!value) return '';
+    if (mode === 'date') return isoToDisplay(value);
     const parsed = new Date(value);
     if (Number.isNaN(parsed.getTime())) return '';
     // Echo the selection in the app-wide DD-MM-YYYY format (with 24h time for
     // datetime mode), rather than the browser's locale string.
-    return mode === 'datetime' ? formatDateTime(parsed) : formatDate(parsed);
+    return formatDateTime(parsed);
   }, [value, mode]);
 
   return (
@@ -64,7 +66,7 @@ export default function DateTimeField({
         {label}
         {required && <span className="ml-0.5 text-destructive">*</span>}
       </label>
-      <div className="relative">
+      <div>
         <Input
           id={fieldId}
           type={mode === 'datetime' ? 'datetime-local' : 'date'}
@@ -75,16 +77,11 @@ export default function DateTimeField({
           min={min}
           max={max}
           aria-invalid={error ? true : undefined}
-          className="pr-9"
-        />
-        <CalendarDays
-          size={16}
-          aria-hidden="true"
-          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+          aria-describedby={error ? errorId : undefined}
         />
       </div>
       {error ? (
-        <p className="text-xs text-destructive">{error}</p>
+        <p id={errorId} className="text-xs text-destructive" role="alert">{error}</p>
       ) : readable ? (
         <p className="text-xs text-muted-foreground">{readable}</p>
       ) : null}

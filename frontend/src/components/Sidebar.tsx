@@ -196,6 +196,8 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
     <aside
       ref={asideRef}
       id="workspace-navigation"
+      role={isOpen ? 'dialog' : undefined}
+      aria-modal={isOpen ? true : undefined}
       aria-label="Workspace navigation"
       onKeyDown={keepFocusInMobileDrawer}
       className={cn(
