@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ClientLayout from '@/components/ClientLayout';
 import Link from 'next/link';
 import api from '@/lib/api';
-import { FileText, ArrowRight, MapPin, ExternalLink, Radar, ShieldCheck } from 'lucide-react';
+import { FileText, ArrowRight, MapPin, ExternalLink, Radar, ShieldCheck, RefreshCw } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import EmptyState from '@/components/EmptyState';
 import LoadingState from '@/components/LoadingState';
@@ -32,15 +32,20 @@ function relativeTime(iso: string): string {
 function LiveSiteStatusPanel() {
   const [sites, setSites] = useState<ClientSiteLiveStatus[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const fetchStatus = useCallback(async () => {
+    setRefreshing(true);
     try {
       const res = await getClientSitesLiveStatus();
       setSites(res);
+      setLastUpdated(new Date());
     } catch (err) {
       console.error('Failed to load live site status', err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -60,9 +65,18 @@ function LiveSiteStatusPanel() {
 
   return (
     <section className="surface-card mb-6 p-5 sm:p-6">
-      <div className="mb-4 flex items-center gap-2">
-        <Radar className="text-primary" size={18} />
-        <h2 className="text-section-title">Guards on site now</h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Radar className="text-primary" size={18} />
+          <h2 className="text-section-title">Guards on site now</h2>
+        </div>
+        <div className="flex items-center gap-3">
+          {lastUpdated && <span className="text-xs tabular-nums text-muted-foreground">Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+          <button type="button" onClick={() => void fetchStatus()} disabled={refreshing} aria-label="Refresh live site status" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-primary transition hover:bg-primary/8 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-primary">
+            <RefreshCw size={14} className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {sites.map(({ site, guardsOnSite }) => (
@@ -161,7 +175,7 @@ export default function ClientDashboard() {
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {proposals.map((p) => (
-            <Link key={p.id} href={`/client/proposals/${p.id}`} className="group">
+            <Link key={p.id} href={`/client/proposals/${p.id}`} className="group rounded-[var(--radius-lg)] outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background">
               <div className="surface-card flex h-full flex-col p-5 transition hover:border-primary/30 hover:shadow-md sm:p-6">
                 <div className="mb-5 flex items-center justify-between">
                   <span className="flex h-11 w-11 items-center justify-center rounded-[var(--radius)] bg-primary/10 text-primary">

@@ -9,6 +9,7 @@ import { ArrowRight, CalendarDays, Clock, MapPin, ShieldCheck } from 'lucide-rea
 import EmptyState from '@/components/EmptyState';
 import LoadingState from '@/components/LoadingState';
 import ErrorState from '@/components/ErrorState';
+import StatusBadge, { type StatusTone } from '@/components/StatusBadge';
 
 interface GuardProfile {
   id: string;
@@ -27,6 +28,18 @@ interface GuardShift {
   status: string;
   attendanceStatus?: 'not_started' | 'checked_in' | 'completed';
 }
+
+const attendanceLabel = (status?: GuardShift['attendanceStatus']) => {
+  if (status === 'checked_in') return 'Checked in';
+  if (status === 'completed') return 'Completed';
+  return 'Not started';
+};
+
+const attendanceTone = (status?: GuardShift['attendanceStatus']): StatusTone => {
+  if (status === 'checked_in') return 'info';
+  if (status === 'completed') return 'success';
+  return 'neutral';
+};
 
 export default function GuardDashboardPage() {
   const [profile, setProfile] = useState<GuardProfile | null>(null);
@@ -135,9 +148,12 @@ export default function GuardDashboardPage() {
                   <Link
                     key={shift.id}
                     href={`/guard/shifts/${shift.id}`}
-                    className="surface-card p-5 transition hover:border-primary/40 hover:shadow-md"
+                    className="surface-card rounded-[var(--radius-lg)] p-5 outline-none transition hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                   >
-                    <div className="font-semibold text-foreground">{shift.siteName}</div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-semibold text-foreground">{shift.siteName}</div>
+                      <StatusBadge label={attendanceLabel(shift.attendanceStatus)} tone={attendanceTone(shift.attendanceStatus)} />
+                    </div>
                     <div className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
                       <MapPin size={16} className="mt-0.5 shrink-0 text-primary" />
                       {shift.siteAddress}
@@ -167,7 +183,9 @@ export default function GuardDashboardPage() {
                     <div className="min-w-0">
                       <div className="font-semibold text-foreground">{shift.siteName}</div>
                       <div className="mt-1 text-sm text-muted-foreground">{formatTime(shift.startTime)}</div>
+                      <StatusBadge label={attendanceLabel(shift.attendanceStatus)} tone={attendanceTone(shift.attendanceStatus)} className="mt-2 sm:hidden" />
                     </div>
+                    <StatusBadge label={attendanceLabel(shift.attendanceStatus)} tone={attendanceTone(shift.attendanceStatus)} className="hidden sm:inline-flex" />
                     <ArrowRight className="shrink-0 text-muted-foreground" size={18} />
                   </Link>
                 ))}

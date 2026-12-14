@@ -125,7 +125,7 @@ function UserMenu() {
 const SIDEBAR_COLLAPSED_KEY = 'ai-saas-sidebar-collapsed';
 
 export default function DashboardLayout({ children, allowedRoles, requiredPermissions, requiredModule }: DashboardLayoutProps) {
-  const { user, loading, can, hasModule, hasPlan } = useAuth();
+  const { user, loading, can, canAny, hasModule, hasPlan } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -294,6 +294,9 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
     group.links.some((link) => pathname === link.href || pathname.startsWith(`${link.href}/`)),
   )?.label ?? 'Workspace';
   const isOverview = pathname === '/';
+  const mobileQuickLinks = [DASHBOARD_LINK, ...NAV_GROUPS.flatMap((group) => group.links)]
+    .filter((link) => ['/', '/shifts', '/incidents', '/emergency-alerts'].includes(link.href))
+    .filter((link) => link.permissions.length === 0 || canAny(link.permissions));
 
   return (
     <div className="min-h-dvh bg-background">
@@ -376,7 +379,7 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} onClickCapture={onPreviewClick} onSubmitCapture={onPreviewSubmit} className="min-w-0 px-3 py-4 pb-24 outline-none sm:px-6 sm:py-7 sm:pb-16 lg:px-8 lg:py-8">
+        <main id="main-content" tabIndex={-1} onClickCapture={onPreviewClick} onSubmitCapture={onPreviewSubmit} className="min-w-0 px-3 py-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:py-7 sm:pb-[calc(5rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-8">
           <div className="mx-auto w-full max-w-7xl">
             {moduleLocked && requiredModule ? (
               <ModuleLockedState module={requiredModule} />
@@ -386,6 +389,28 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
           </div>
         </main>
       </div>
+
+      {mobileQuickLinks.length > 0 && (
+        <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-20px_rgba(17,24,39,0.35)] backdrop-blur lg:hidden">
+          <div className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${mobileQuickLinks.length}, minmax(0, 1fr))` }}>
+            {mobileQuickLinks.map((link) => {
+              const Icon = link.icon;
+              const active = pathname === link.href || (link.href !== '/' && pathname.startsWith(`${link.href}/`));
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[10px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary ${active ? 'text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                >
+                  <Icon size={18} aria-hidden="true" />
+                  <span className="max-w-full truncate">{link.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      )}
 
       <CommandPalette
         open={paletteOpen}
