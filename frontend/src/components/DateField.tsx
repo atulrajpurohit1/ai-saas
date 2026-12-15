@@ -13,6 +13,7 @@ interface DateFieldProps {
   required?: boolean;
   disabled?: boolean;
   'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
 }
 
 /**
@@ -59,10 +60,12 @@ export default function DateField({
   required,
   disabled,
   'aria-invalid': ariaInvalid,
+  'aria-describedby': ariaDescribedBy,
 }: DateFieldProps) {
   const [text, setText] = useState(isoToDisplay(value));
   const [validationMessage, setValidationMessage] = useState('');
   const isFocused = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
 
   // Keep the visible text in sync when the ISO value changes from outside
@@ -74,6 +77,7 @@ export default function DateField({
     if (!isFocused.current) {
       setText(isoToDisplay(value));
       setValidationMessage('');
+      inputRef.current?.setCustomValidity('');
     }
   }, [value]);
 
@@ -97,6 +101,7 @@ export default function DateField({
     setText(formatted);
 
     const message = dateMessage(formatted);
+    inputRef.current?.setCustomValidity(message);
     // Wait until a full date is entered before reporting a typing error.
     setValidationMessage(digits.length === 8 ? message : '');
 
@@ -115,6 +120,7 @@ export default function DateField({
   return (
     <>
       <input
+        ref={inputRef}
         id={id}
         type="text"
         inputMode="numeric"
@@ -129,12 +135,13 @@ export default function DateField({
         onBlur={() => {
           isFocused.current = false;
           setValidationMessage(dateMessage(text));
+          inputRef.current?.setCustomValidity(dateMessage(text));
         }}
         onChange={(e) => handleChange(e.target.value)}
         required={required}
         disabled={disabled}
         aria-invalid={ariaInvalid || Boolean(validationMessage)}
-        aria-describedby={validationMessage ? errorId : undefined}
+        aria-describedby={[ariaDescribedBy, validationMessage ? errorId : null].filter(Boolean).join(' ') || undefined}
       />
       {validationMessage && (
         <p id={errorId} className="mt-1 text-xs font-medium text-error" role="alert">

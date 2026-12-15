@@ -7,6 +7,10 @@ import DealsKanbanBoard from '@/components/DealsKanbanBoard';
 import PageHeader from '@/components/PageHeader';
 import EmptyState from '@/components/EmptyState';
 import LoadingState from '@/components/LoadingState';
+import ErrorState from '@/components/ErrorState';
+import SearchField from '@/components/SearchField';
+import { getApiErrorMessage } from '@/lib/api-error';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -14,12 +18,13 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from '@/components/ui/dialog';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import { Deal, getDeals } from '@/lib/deals';
 import { cn } from '@/lib/utils';
-import { Plus, Search, DollarSign, Target, Briefcase, LayoutGrid, List, X } from 'lucide-react';
+import { Plus, Search, DollarSign, Target, Briefcase, LayoutGrid, List, X, Loader2 } from 'lucide-react';
 
 const VIEW_STORAGE_KEY = 'ai-saas-deals-view';
 
@@ -53,6 +58,11 @@ export default function DealsPage() {
   const [newDeal, setNewDeal] = useState({ name: '', leadId: '', clientId: '' });
   const [searchQuery, setSearchQuery] = useState('');
   const [view, setView] = useState<'kanban' | 'list'>('kanban');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [clientOptionsError, setClientOptionsError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     const stored = typeof window !== 'undefined' ? localStorage.getItem(VIEW_STORAGE_KEY) : null;
@@ -75,6 +85,10 @@ export default function DealsPage() {
   };
 
   const fetchData = async () => {
+    setLoading(true);
+    setLoadError(null);
+    setOptionsError(null);
+    setClientOptionsError(false);
     const [dealsResult, leadsResult, clientsResult] = await Promise.allSettled([
       getDeals(),
       api.get('leads'),
@@ -84,19 +98,20 @@ export default function DealsPage() {
     if (dealsResult.status === 'fulfilled') {
       setDeals(dealsResult.value);
     } else {
-      console.error('Failed to fetch deals', dealsResult.reason);
+      setLoadError(getApiErrorMessage(dealsResult.reason, 'Could not load your pipeline. Please try again.'));
     }
 
     if (leadsResult.status === 'fulfilled') {
       setLeads(leadsResult.value.data);
     } else {
-      console.error('Failed to fetch leads', leadsResult.reason);
+      setOptionsError('Could not load leads. Retry before creating a deal.');
     }
 
     if (clientsResult.status === 'fulfilled') {
       setClients(clientsResult.value.data);
     } else {
-      console.error('Failed to fetch clients', clientsResult.reason);
+      setClientOptionsError(true);
+      setClients([]);
     }
 
     setLoading(false);
@@ -108,23 +123,35 @@ export default function DealsPage() {
 
   const handleAddDeal = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || !can('deals.create')) return;
+    if (!newDeal.name.trim()) {
+      setSaveError('Enter a deal title.');
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
     try {
       const payload = {
         ...newDeal,
+        name: newDeal.name.trim(),
         clientId: newDeal.clientId || null,
       };
       await api.post('deals', payload);
       setShowModal(false);
       setNewDeal({ name: '', leadId: '', clientId: '' });
-      fetchData();
+      toast.success('Deal created.');
+      await fetchData();
     } catch (err) {
-      console.error(err);
+      setSaveError(getApiErrorMessage(err, 'Could not create the deal. Your entries are still here; please try again.'));
+    } finally {
+      setSaving(false);
     }
   };
 
   const filteredDeals = deals.filter((deal) => {
-    if (!searchQuery) return true;
-    return deal.name.toLowerCase().includes(searchQuery.toLowerCase());
+    const query = searchQuery.trim().toLowerCase();
+    return [deal.name, deal.lead?.company, deal.lead?.name, deal.client?.name, deal.client?.companyName]
+      .some((value) => value?.toLowerCase().includes(query));
   });
 
   return (
@@ -134,42 +161,55 @@ export default function DealsPage() {
         description="Track your active deals and conversion progress."
         actions={
           <>
-            <div className="flex rounded-lg border border-border bg-card p-1 shadow-sm">
+            <div role="group" aria-label="Pipeline view" className="flex rounded-lg border border-border bg-card p-1 shadow-sm">
               <button
                 type="button"
                 onClick={() => changeView('kanban')}
+                aria-pressed={view === 'kanban'}
                 className={cn(
-                  'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors',
+                  'flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary',
                   view === 'kanban' ? 'bg-primary/8 text-primary' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 <LayoutGrid size={15} />
-                <span className="hidden sm:inline">Kanban</span>
+                <span>Board</span>
               </button>
               <button
                 type="button"
                 onClick={() => changeView('list')}
+                aria-pressed={view === 'list'}
                 className={cn(
-                  'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors',
+                  'flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary',
                   view === 'list' ? 'bg-primary/8 text-primary' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 <List size={15} />
-                <span className="hidden sm:inline">List</span>
+                <span>List</span>
               </button>
             </div>
-            <Button onClick={() => setShowModal(true)}>
+            {can('deals.create') && <Button onClick={() => { setSaveError(null); setShowModal(true); }}>
               <Plus size={16} />
               New Deal
-            </Button>
+            </Button>}
           </>
         }
       />
 
-      {loading ? (
+      {!loading && !loadError && deals.length > 0 && (
+        <div className="mb-5 flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-end sm:justify-between">
+          <SearchField value={searchQuery} onChange={setSearchQuery} label="Find a deal" placeholder="Search deals, companies or contacts…" className="w-full sm:max-w-md" />
+          <p role="status" className="text-sm tabular-nums text-muted-foreground">Showing <span className="font-semibold text-foreground">{filteredDeals.length}</span> of {deals.length} deals</p>
+        </div>
+      )}
+
+      {loadError ? (
+        <ErrorState message={loadError} onRetry={() => void fetchData()} />
+      ) : loading ? (
         <div className="rounded-2xl border border-border bg-card shadow-sm">
           <LoadingState label="Syncing with pipeline..." />
         </div>
+      ) : deals.length > 0 && filteredDeals.length === 0 ? (
+        <EmptyState icon={Search} title="No matching deals" description={`No deals match "${searchQuery.trim()}". Try a deal, company or contact name.`} action={<Button variant="outline" onClick={() => setSearchQuery('')}><X size={16} />Clear search</Button>} />
       ) : view === 'kanban' ? (
         deals.length === 0 ? (
           <div className="rounded-2xl border border-border bg-card shadow-sm">
@@ -179,10 +219,10 @@ export default function DealsPage() {
               description="A deal tracks one opportunity through your pipeline stages. Create one from a lead or a client."
               action={
                 <div className="flex flex-wrap justify-center gap-2">
-                  <Button onClick={() => setShowModal(true)}>
+                  {can('deals.create') && <Button onClick={() => { setSaveError(null); setShowModal(true); }}>
                     <Plus size={16} />
                     New Deal
-                  </Button>
+                  </Button>}
                   <Button asChild variant="outline">
                     <Link href="/leads">View Leads</Link>
                   </Button>
@@ -191,39 +231,10 @@ export default function DealsPage() {
             />
           </div>
         ) : (
-          <DealsKanbanBoard deals={deals} onDealsChange={setDeals} canUpdateStage={canUpdateStage} />
+          <DealsKanbanBoard deals={filteredDeals} onDealsChange={(nextDeals) => setDeals((current) => current.map((deal) => nextDeals.find((next) => next.id === deal.id) ?? deal))} canUpdateStage={canUpdateStage} />
         )
       ) : (
         <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-          <div className="border-b border-border p-4">
-            <div className="group relative w-full sm:max-w-sm">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" size={16} />
-              <Input
-                type="text"
-                placeholder="Filter deals..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && searchQuery) {
-                    e.preventDefault();
-                    setSearchQuery('');
-                  }
-                }}
-                className={cn('pl-9', searchQuery && 'pr-9')}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear filter"
-                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
-                >
-                  <X size={14} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          </div>
-
           {deals.length === 0 ? (
             <EmptyState
               icon={Briefcase}
@@ -231,10 +242,10 @@ export default function DealsPage() {
               description="A deal tracks one opportunity through your pipeline stages. Create one from a lead or a client."
               action={
                 <div className="flex flex-wrap justify-center gap-2">
-                  <Button onClick={() => setShowModal(true)}>
+                  {can('deals.create') && <Button onClick={() => { setSaveError(null); setShowModal(true); }}>
                     <Plus size={16} />
                     New Deal
-                  </Button>
+                  </Button>}
                   <Button asChild variant="outline">
                     <Link href="/leads">View Leads</Link>
                   </Button>
@@ -303,15 +314,20 @@ export default function DealsPage() {
         </div>
       )}
 
-      <Dialog open={showModal} onOpenChange={setShowModal}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+      <Dialog open={showModal} onOpenChange={(open) => { if (!saving) setShowModal(open); }}>
+        <DialogContent showCloseButton={!saving} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Start a New Deal</DialogTitle>
+            <DialogDescription>Give the opportunity a title and choose its lead. You can optionally link an existing client.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAddDeal} className="space-y-4">
+            {saveError && <ErrorState message={saveError} />}
+            {optionsError && <ErrorState message={optionsError} onRetry={() => void fetchData()} />}
+            <fieldset disabled={saving || loading} className="space-y-4 disabled:opacity-70">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-muted-foreground">Deal Title</label>
+              <label htmlFor="new-deal-title" className="text-sm font-medium text-muted-foreground">Deal title <span className="text-error">*</span></label>
               <Input
+                id="new-deal-title"
                 type="text"
                 placeholder="Security Contract Q3"
                 value={newDeal.name}
@@ -320,9 +336,10 @@ export default function DealsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-muted-foreground">Select Lead</label>
+              <label htmlFor="new-deal-lead" className="text-sm font-medium text-muted-foreground">Lead <span className="text-error">*</span></label>
               <select
-                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                id="new-deal-lead"
+                className="h-11 w-full rounded-md border border-input bg-card px-3 text-base text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:text-sm"
                 value={newDeal.leadId}
                 onChange={(e) => setNewDeal({ ...newDeal, leadId: e.target.value })}
                 required
@@ -333,11 +350,14 @@ export default function DealsPage() {
                   <option key={lead.id} value={lead.id}>{lead.company} ({lead.name})</option>
                 ))}
               </select>
+              {!optionsError && leads.length === 0 && <p className="text-sm text-muted-foreground">Create a lead on the Leads page, then return here to start a deal.</p>}
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-muted-foreground">Link to Client (Optional)</label>
+              <label htmlFor="new-deal-client" className="text-sm font-medium text-muted-foreground">Link to client (optional)</label>
               <select
-                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                id="new-deal-client"
+                disabled={clientOptionsError}
+                className="h-11 w-full rounded-md border border-input bg-card px-3 text-base text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:text-sm"
                 value={newDeal.clientId}
                 onChange={(e) => setNewDeal({ ...newDeal, clientId: e.target.value })}
               >
@@ -347,13 +367,15 @@ export default function DealsPage() {
                   <option key={client.id} value={client.id}>{getClientLabel(client)}</option>
                 ))}
               </select>
+              {clientOptionsError && <p role="status" className="text-sm text-muted-foreground">Clients could not be loaded. You can create this deal without a client link.</p>}
             </div>
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <Button type="button" variant="outline" onClick={() => setShowModal(false)}>
                 Cancel
               </Button>
-              <Button type="submit">Initialize Deal</Button>
+              <Button type="submit" disabled={Boolean(optionsError) || leads.length === 0} aria-busy={saving}>{saving && <Loader2 size={16} className="animate-spin motion-reduce:animate-none" />}{saving ? 'Creating deal…' : 'Create deal'}</Button>
             </div>
+            </fieldset>
           </form>
         </DialogContent>
       </Dialog>

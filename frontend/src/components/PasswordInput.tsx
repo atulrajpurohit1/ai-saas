@@ -35,11 +35,14 @@ export default function PasswordInput({
   id,
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
   const generatedId = useId();
   const inputId = id ?? generatedId;
+  const capsLockId = `${inputId}-caps-lock`;
 
   return (
-    <div className="relative">
+    <div>
+      <div className="relative">
       <Icon className={iconClassName} size={iconSize} aria-hidden="true" />
       <input
         id={inputId}
@@ -50,6 +53,10 @@ export default function PasswordInput({
         onChange={(e) => onChange(e.target.value)}
         required={required}
         autoComplete={autoComplete}
+        aria-describedby={capsLock ? capsLockId : undefined}
+        onKeyDown={(event) => setCapsLock(event.getModifierState('CapsLock'))}
+        onKeyUp={(event) => setCapsLock(event.getModifierState('CapsLock'))}
+        onBlur={() => setCapsLock(false)}
       />
       <button
         type="button"
@@ -62,6 +69,8 @@ export default function PasswordInput({
       >
         {visible ? <EyeOff size={18} /> : <Eye size={18} />}
       </button>
+      </div>
+      {capsLock && <p id={capsLockId} role="status" className="mt-1.5 text-xs font-medium text-warning">Caps Lock is on.</p>}
     </div>
   );
 }

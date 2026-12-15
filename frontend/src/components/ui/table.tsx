@@ -3,34 +3,17 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
-import { useOverflowX } from "@/hooks/useOverflowX"
+import TableScroll from "@/components/TableScroll"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
-  // When the table is wider than the page, the trailing Actions column is
-  // pinned to the right edge (see .responsive-table rules in globals.css) so
-  // its button never scrolls out of sight. table-scroll-x turns on the shadow
-  // that marks the pinned edge, and only while there is really something
-  // hidden behind it.
-  const { ref, overflowing } = useOverflowX<HTMLDivElement>()
-
   return (
-    <div
-      ref={ref}
-      data-slot="table-container"
-      role={overflowing ? "region" : undefined}
-      aria-label={overflowing ? "Table, scroll horizontally to see more" : undefined}
-      tabIndex={overflowing ? 0 : undefined}
-      className={cn(
-        "relative w-full overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-        overflowing && "table-scroll-x"
-      )}
-    >
+    <TableScroll>
       <table
         data-slot="table"
         className={cn("responsive-table w-full caption-bottom text-sm", className)}
         {...props}
       />
-    </div>
+    </TableScroll>
   )
 }
 
