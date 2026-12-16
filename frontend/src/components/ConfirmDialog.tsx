@@ -45,7 +45,7 @@ export default function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <DialogFooter className="mt-2">
+        <DialogFooter sticky className="mt-2">
           <Button ref={cancelRef} type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
             {cancelLabel}
           </Button>

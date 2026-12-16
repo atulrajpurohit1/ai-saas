@@ -117,7 +117,7 @@ export default function ModuleWelcomeDialog({
           ))}
         </ul>
 
-        <DialogFooter className="mt-3">
+        <DialogFooter sticky className="mt-3">
           <Button type="button" variant="outline" onClick={dismiss}>
             Explore on my own
           </Button>

@@ -523,11 +523,11 @@ function ShiftsView() {
       {view === 'calendar' ? (
         <ShiftsCalendar
           shifts={filteredShifts}
-          onSelectShift={(shiftId) => {
+          onSelectShift={canAssignShift ? (shiftId) => {
             const shift = shifts.find((s) => s.id === shiftId);
             if (!shift) return;
             if (!isFullyStaffed(shift)) openAssignModal(shiftId);
-          }}
+          } : undefined}
         />
       ) : (
         <div className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-card shadow-sm">

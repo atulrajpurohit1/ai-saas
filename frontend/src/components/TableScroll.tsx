@@ -27,6 +27,7 @@ export default function TableScroll({
 
   return (
     <>
+    <div className="relative min-w-0">
     <div
       ref={ref}
       id={scrollId}
@@ -42,9 +43,12 @@ export default function TableScroll({
     >
       {children}
     </div>
+    {canScrollLeft && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-5 bg-gradient-to-r from-foreground/10 to-transparent" />}
+    {canScrollRight && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-5 bg-gradient-to-l from-foreground/10 to-transparent" />}
+    </div>
     {overflowing && (
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-3 py-2">
-        <p className="flex items-center gap-2 text-xs text-muted-foreground"><ArrowLeftRight size={14} aria-hidden="true" />Scroll to see more columns</p>
+        <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status"><ArrowLeftRight size={14} aria-hidden="true" />{!canScrollRight ? 'Last columns · scroll left to go back' : !canScrollLeft ? 'More columns to the right' : 'More columns on both sides'}</p>
         <div className="flex gap-1">
           <button type="button" aria-label="Scroll table left" aria-controls={scrollId} disabled={!canScrollLeft} onClick={() => scroll(-1)} className="flex size-10 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40"><ArrowLeft size={16} aria-hidden="true" /></button>
           <button type="button" aria-label="Scroll table right" aria-controls={scrollId} disabled={!canScrollRight} onClick={() => scroll(1)} className="flex size-10 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40"><ArrowRight size={16} aria-hidden="true" /></button>

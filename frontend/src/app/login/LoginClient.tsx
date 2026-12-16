@@ -468,7 +468,7 @@ export default function LoginClient({ initialRegister = false }: { initialRegist
   };
 
   const inputClass =
-    'w-full rounded-[var(--radius)] border border-border bg-card py-3 pl-11 pr-4 text-sm text-foreground outline-none transition hover:border-primary/30 focus:border-primary/40 focus:ring-2 focus:ring-ring/50';
+    'w-full rounded-[var(--radius)] border border-border bg-card py-3 pl-11 pr-4 text-base sm:text-sm text-foreground outline-none transition hover:border-primary/30 focus:border-primary/40 focus:ring-2 focus:ring-ring/50';
   // One treatment for every primary submit on this page (Sign In, the OTP and
   // reset steps), so they all share the same hover lift and press feedback.
   const primaryButtonClass =
@@ -497,10 +497,11 @@ export default function LoginClient({ initialRegister = false }: { initialRegist
 
             <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-eyebrow">Email Address</label>
+                <label htmlFor="recovery-email" className="text-eyebrow">Email Address</label>
                 <div className="relative">
                   <Mail className={iconClass} size={17} />
                   <input
+                    id="recovery-email"
                     type="email"
                     autoComplete="email"
                     inputMode="email"
@@ -616,13 +617,15 @@ export default function LoginClient({ initialRegister = false }: { initialRegist
 
             <form onSubmit={handleResetPassword} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-eyebrow">New Password</label>
+                <label htmlFor="reset-password" className="text-eyebrow">New Password</label>
                 <PasswordInput
                   icon={Lock}
                   iconClassName={iconClass}
                   className={inputClass}
                   placeholder="••••••••"
+                  id="reset-password"
                   value={newPassword}
+                  showRequirements
                   onChange={setNewPassword}
                   autoComplete="new-password"
                   required
@@ -630,13 +633,15 @@ export default function LoginClient({ initialRegister = false }: { initialRegist
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-eyebrow">Confirm New Password</label>
+                <label htmlFor="reset-confirm-password" className="text-eyebrow">Confirm New Password</label>
                 <PasswordInput
                   icon={Lock}
                   iconClassName={iconClass}
                   className={inputClass}
                   placeholder="••••••••"
+                  id="reset-confirm-password"
                   value={confirmNewPassword}
+                  compareWith={newPassword}
                   onChange={setConfirmNewPassword}
                   autoComplete="new-password"
                   required
@@ -790,6 +795,7 @@ export default function LoginClient({ initialRegister = false }: { initialRegist
           <div className="mb-7 flex gap-1 rounded-[var(--radius)] border border-border bg-muted p-1">
             <button
               type="button"
+              aria-pressed={role === 'admin'}
               onClick={() => { setRole('admin'); setError(''); }}
               className={`flex flex-1 items-center justify-center gap-2 rounded-[var(--radius-sm)] py-2.5 text-xs font-bold uppercase tracking-wide transition ${role === 'admin' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
             >
@@ -798,6 +804,7 @@ export default function LoginClient({ initialRegister = false }: { initialRegist
             </button>
             <button
               type="button"
+              aria-pressed={role === 'client'}
               onClick={() => { setRole('client'); setIsRegister(false); setError(''); }}
               className={`flex flex-1 items-center justify-center gap-2 rounded-[var(--radius-sm)] py-2.5 text-xs font-bold uppercase tracking-wide transition ${role === 'client' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
             >
@@ -832,35 +839,35 @@ export default function LoginClient({ initialRegister = false }: { initialRegist
           <form onSubmit={handleSubmit} className="space-y-4">
             {isRegister && (
               <div className="space-y-1.5">
-                <label className="text-eyebrow">Full Name</label>
+                <label htmlFor="signup-name" className="text-eyebrow">Full Name</label>
                 <div className="relative">
                   <User className={iconClass} size={17} />
-                  <input type="text" autoComplete="name" className={inputClass} placeholder="John Doe" value={name} onChange={(e) => setName(e.target.value)} required />
+                  <input id="signup-name" type="text" autoComplete="name" className={inputClass} placeholder="John Doe" value={name} onChange={(e) => setName(e.target.value)} required />
                 </div>
               </div>
             )}
 
             {isRegister && (
               <div className="space-y-1.5">
-                <label className="text-eyebrow">Company Name</label>
+                <label htmlFor="signup-company" className="text-eyebrow">Company Name</label>
                 <div className="relative">
                   <Building2 className={iconClass} size={17} />
-                  <input type="text" autoComplete="organization" className={inputClass} placeholder="Acme Security" value={tenantName} onChange={(e) => setTenantName(e.target.value)} required />
+                  <input id="signup-company" type="text" autoComplete="organization" className={inputClass} placeholder="Acme Security" value={tenantName} onChange={(e) => setTenantName(e.target.value)} required />
                 </div>
               </div>
             )}
 
             <div className="space-y-1.5">
-              <label className="text-eyebrow">Email Address</label>
+              <label htmlFor="login-email" className="text-eyebrow">Email Address</label>
               <div className="relative">
                 <Mail className={iconClass} size={17} />
-                <input type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} className={inputClass} placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                <input id="login-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} className={inputClass} placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
               </div>
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-eyebrow">Password</label>
+                <label htmlFor="login-password" className="text-eyebrow">Password</label>
                 {!isRegister && role === 'admin' && (
                   <button
                     type="button"
@@ -876,7 +883,9 @@ export default function LoginClient({ initialRegister = false }: { initialRegist
                 iconClassName={iconClass}
                 className={inputClass}
                 placeholder="••••••••"
+                id="login-password"
                 value={password}
+                showRequirements={isRegister}
                 onChange={setPassword}
                 autoComplete={isRegister ? 'new-password' : 'current-password'}
                 required
@@ -885,13 +894,15 @@ export default function LoginClient({ initialRegister = false }: { initialRegist
 
             {isRegister && (
               <div className="space-y-1.5">
-                <label className="text-eyebrow">Confirm Password</label>
+                <label htmlFor="signup-confirm-password" className="text-eyebrow">Confirm Password</label>
                 <PasswordInput
                   icon={Lock}
                   iconClassName={iconClass}
                   className={inputClass}
                   placeholder="••••••••"
+                  id="signup-confirm-password"
                   value={confirmPassword}
+                  compareWith={password}
                   onChange={setConfirmPassword}
                   autoComplete="new-password"
                   required
@@ -911,7 +922,7 @@ export default function LoginClient({ initialRegister = false }: { initialRegist
               className={`mt-2 ${primaryButtonClass}`}
             >
               {loading && <Loader2 className="animate-spin motion-reduce:animate-none" size={18} />}
-              {isRegister ? 'Create Account' : 'Sign In'}
+              {loading ? (isRegister ? 'Creating account...' : 'Signing in...') : isRegister ? 'Create Account' : 'Sign In'}
             </button>
           </form>
 

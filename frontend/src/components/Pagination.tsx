@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useId, useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -37,13 +39,21 @@ function pageItems(page: number, pageCount: number): (number | 'ellipsis')[] {
  * buttons), disabled at the ends, with numbered page jumps on wider screens.
  */
 export default function Pagination({ page, pageCount, onPageChange, summary, className }: PaginationProps) {
+  const [jumpPage, setJumpPage] = useState('');
+  const jumpId = useId();
+  const jumpToPage = () => {
+    const target = Number(jumpPage);
+    if (!Number.isInteger(target) || target < 1 || target > pageCount) return;
+    onPageChange(target);
+    setJumpPage('');
+  };
   if (pageCount <= 1) return null;
 
   return (
     <nav
       aria-label="Pagination"
       className={cn(
-        'flex flex-col-reverse items-center justify-between gap-3 border-t border-border px-2 py-3 sm:flex-row sm:px-4',
+        'flex flex-wrap items-center justify-between gap-3 border-t border-border px-2 py-3 sm:px-4',
         className,
       )}
     >
@@ -142,6 +152,25 @@ export default function Pagination({ page, pageCount, onPageChange, summary, cla
           </Button>
         )}
       </div>
+      {pageCount > 7 && (
+        <div className="flex w-full items-center justify-end gap-2 border-t border-border/60 pt-3 text-sm">
+          <label htmlFor={jumpId} className="text-muted-foreground">Go to page</label>
+          <input
+            id={jumpId}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={pageCount}
+            value={jumpPage}
+            placeholder={String(page)}
+            onChange={(event) => setJumpPage(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); jumpToPage(); } }}
+            className="h-11 w-20 rounded-lg border border-input bg-card px-2 text-base tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+          />
+          <span className="text-muted-foreground">of {pageCount}</span>
+          <Button type="button" variant="outline" className="min-h-11" onClick={jumpToPage} disabled={!jumpPage || !Number.isInteger(Number(jumpPage)) || Number(jumpPage) < 1 || Number(jumpPage) > pageCount}>Go</Button>
+        </div>
+      )}
     </nav>
   );
 }

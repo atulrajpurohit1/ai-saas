@@ -185,9 +185,9 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
               <X size={16} aria-hidden="true" />
             </button>
           )}
-          <kbd className="hidden shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground sm:inline">
-            Esc
-          </kbd>
+          <button type="button" onClick={() => onOpenChange(false)} aria-label="Close page search" className="flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
+            <X size={14} aria-hidden="true" /><span>Close</span>
+          </button>
         </div>
 
         <div className="border-b border-border px-4 py-2 text-sm text-muted-foreground" role="status" aria-live="polite">
@@ -241,6 +241,11 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
               </div>
             ))
           )}
+        </div>
+        <div className="hidden flex-wrap items-center gap-4 border-t border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground sm:flex">
+          <span><kbd className="font-semibold">↑ ↓</kbd> to move</span>
+          <span><kbd className="font-semibold">Enter</kbd> to open</span>
+          <span><kbd className="font-semibold">Esc</kbd> to close</span>
         </div>
       </DialogContent>
     </Dialog>

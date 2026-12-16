@@ -105,7 +105,7 @@ export default function PlanRequiredDialog() {
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <DialogFooter>
+        <DialogFooter sticky>
           <Button onClick={close} size="lg" className="w-full sm:w-auto">
             See plans
           </Button>
