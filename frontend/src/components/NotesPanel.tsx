@@ -1,16 +1,16 @@
 'use client';
 
-import { formatDateTime as fmtDateTime } from '@/lib/format';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
-  AlertCircle,
-  CheckCircle2,
   Loader2,
   MessageSquareText,
   Send,
   Trash2,
   UserCircle,
 } from 'lucide-react';
+import { toast } from 'sonner';
+import { formatDateTime } from '@/lib/format';
+import { getApiErrorMessage } from '@/lib/api-error';
 import {
   createNote,
   deleteNote,
@@ -18,17 +18,18 @@ import {
   NoteEntityType,
   NoteItem,
 } from '@/lib/notes';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import LoadingState from '@/components/LoadingState';
+import SearchField from '@/components/SearchField';
+import { Button } from '@/components/ui/button';
 
 interface NotesPanelProps {
   entityId: string;
   entityType: NoteEntityType;
   title?: string;
 }
-
-type Toast = {
-  message: string;
-  type: 'success' | 'error';
-};
 
 export default function NotesPanel({
   entityId,
@@ -37,194 +38,318 @@ export default function NotesPanel({
 }: NotesPanelProps) {
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [content, setContent] = useState('');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
-  const [toast, setToast] = useState<Toast | null>(null);
-
-  const notePayload = useMemo(
-    () =>
-      entityType === 'lead'
-        ? { leadId: entityId, content: content.trim() }
-        : { dealId: entityId, content: content.trim() },
-    [content, entityId, entityType],
-  );
-
-  const showToast = (message: string, type: Toast['type']) => {
-    setToast({ message, type });
-    window.setTimeout(() => setToast(null), 3500);
-  };
+  const [deleting, setDeleting] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<NoteItem | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const composerId = useId();
+  const headingId = useId();
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const loadNotes = async () => {
-      setLoading(true);
-      try {
-        const data = await getNotes(entityType, entityId);
-        if (isMounted) setNotes(Array.isArray(data) ? data : []);
-      } catch (error) {
-        console.error('Failed to load notes', error);
-        if (isMounted) showToast('Could not load notes.', 'error');
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
-    loadNotes();
-
+    let active = true;
+    setLoading(true);
+    setLoadError('');
+    getNotes(entityType, entityId)
+      .then((data) => {
+        if (active) setNotes(Array.isArray(data) ? data : []);
+      })
+      .catch((error) => {
+        if (active)
+          setLoadError(
+            getApiErrorMessage(
+              error,
+              'Could not load notes. Please try again.',
+            ),
+          );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
-      isMounted = false;
+      active = false;
     };
-  }, [entityId, entityType]);
+  }, [entityId, entityType, retry]);
 
   const handleAddNote = async (event: React.FormEvent) => {
     event.preventDefault();
-
-    if (!content.trim()) {
-      showToast('Write a note before adding it.', 'error');
-      return;
-    }
-
+    if (saving || loading || loadError || !content.trim()) return;
     setSaving(true);
+    setActionError('');
     try {
-      const note = await createNote(notePayload);
+      const note = await createNote({
+        content: content.trim(),
+        ...(entityType === 'lead'
+          ? { leadId: entityId }
+          : { dealId: entityId }),
+      });
       setNotes((current) => [note, ...current]);
       setContent('');
-      showToast('Note added.', 'success');
+      setSearch('');
+      toast.success('Note added.');
+      composerRef.current?.focus();
     } catch (error) {
-      console.error('Failed to add note', error);
-      showToast('Could not add note.', 'error');
+      setActionError(
+        getApiErrorMessage(
+          error,
+          'Could not add the note. Your draft is still here; please try again.',
+        ),
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDeleteNote = async (noteId: string) => {
-    const previousNotes = notes;
-    const noteToDelete = notes.find((note) => note.id === noteId);
+  const closeDelete = () => {
+    setPendingDelete(null);
+    window.requestAnimationFrame(() => deleteTriggerRef.current?.focus());
+  };
 
-    setDeletingIds((current) => new Set(current).add(noteId));
-    setNotes((current) => current.filter((note) => note.id !== noteId));
-
+  const handleDeleteNote = async () => {
+    if (!pendingDelete || deleting) return;
+    setDeleting(true);
+    setActionError('');
     try {
-      await deleteNote(noteId);
-      showToast('Note deleted.', 'success');
+      await deleteNote(pendingDelete.id);
+      setNotes((current) =>
+        current.filter((note) => note.id !== pendingDelete.id),
+      );
+      setPendingDelete(null);
+      toast.success('Note deleted.');
+      composerRef.current?.focus();
     } catch (error) {
-      console.error('Failed to delete note', error);
-      setNotes(previousNotes);
-      showToast('Could not delete note.', 'error');
+      closeDelete();
+      setActionError(
+        getApiErrorMessage(
+          error,
+          'Could not delete the note. It is still in your list; please try again.',
+        ),
+      );
     } finally {
-      setDeletingIds((current) => {
-        const next = new Set(current);
-        next.delete(noteId);
-        return next;
-      });
-
-      if (!noteToDelete) setNotes(previousNotes);
+      setDeleting(false);
     }
   };
 
-  const formatDate = (value: string) =>
-    fmtDateTime(value);
-
-  const getCreatorLabel = (note: NoteItem) => {
-    if (!note.createdBy) return 'Unknown admin';
-    return note.createdBy.name || note.createdBy.email;
-  };
+  const query = search.trim().toLowerCase();
+  const filteredNotes = notes.filter(
+    (note) =>
+      !query ||
+      [note.content, note.createdBy?.name, note.createdBy?.email].some(
+        (value) => value?.toLowerCase().includes(query),
+      ),
+  );
 
   return (
-    <section className="relative rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-      {toast && (
-        <div
-          className={`absolute left-4 right-4 top-4 z-10 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-md backdrop-blur sm:left-auto sm:right-4 ${
-            toast.type === 'success' ? 'bg-success-wash text-success' : 'bg-error-wash text-error'
-          }`}
-        >
-          {toast.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-          <span>{toast.message}</span>
-        </div>
-      )}
-
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <div>
-          <h3 className="flex items-center gap-2 text-xl font-bold text-foreground">
-            <MessageSquareText className="text-indigo-300" size={20} />
+    <section
+      aria-labelledby={headingId}
+      className="min-w-0 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-6"
+    >
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+        <div className="min-w-0">
+          <h3
+            id={headingId}
+            className="flex items-center gap-2 text-section-title"
+          >
+            <MessageSquareText
+              className="shrink-0 text-primary"
+              size={20}
+              aria-hidden="true"
+            />
             {title}
           </h3>
-          <p className="mt-1 text-sm text-slate-400">
-            Capture internal context for this {entityType}.
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">
+            Keep internal updates and next steps for this {entityType}.
           </p>
         </div>
-        <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-bold uppercase tracking-widest text-slate-400">
-          {notes.length} {notes.length === 1 ? 'note' : 'notes'}
-        </span>
+        {!loading && !loadError && (
+          <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold tabular-nums text-muted-foreground">
+            {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+          </span>
+        )}
       </div>
 
-      <form onSubmit={handleAddNote} className="mb-5 space-y-3">
+      <form onSubmit={handleAddNote} className="mb-5 space-y-2">
+        <label
+          htmlFor={composerId}
+          className="text-sm font-semibold text-foreground"
+        >
+          Add an internal note
+        </label>
         <textarea
+          ref={composerRef}
+          id={composerId}
           value={content}
+          readOnly={saving}
           onChange={(event) => setContent(event.target.value)}
-          placeholder="Add a note..."
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Enter' &&
+              (event.ctrlKey || event.metaKey) &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+          aria-describedby={`${composerId}-hint`}
+          placeholder="Add context, a follow-up or a next step..."
           rows={4}
-          className="w-full resize-none rounded-xl border border-border bg-muted px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-h-28 w-full resize-y rounded-md border border-input bg-background px-3 py-3 text-base leading-6 text-foreground placeholder:text-muted-foreground outline-none transition focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 md:text-sm"
         />
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={saving || !content.trim()}
-            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p
+            id={`${composerId}-hint`}
+            className="text-xs leading-5 text-muted-foreground"
           >
-            {saving ? <Loader2 className="animate-spin" size={16} /> : <Send size={16} />}
-            <span>{saving ? 'Adding...' : 'Add Note'}</span>
-          </button>
+            Internal use only. Press Ctrl+Enter or ⌘+Enter to add.
+          </p>
+          <Button
+            type="submit"
+            disabled={
+              saving || loading || Boolean(loadError) || !content.trim()
+            }
+            aria-busy={saving}
+            className="min-h-11 w-full sm:w-auto"
+          >
+            {saving ? (
+              <Loader2
+                className="animate-spin motion-reduce:animate-none"
+                size={16}
+                aria-hidden="true"
+              />
+            ) : (
+              <Send size={16} aria-hidden="true" />
+            )}
+            {saving ? 'Adding...' : 'Add Note'}
+          </Button>
         </div>
       </form>
 
-      <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
-        {loading ? (
-          <div className="rounded-2xl border border-dashed border-white/10 py-10 text-center text-sm text-slate-500">
-            <Loader2 className="mx-auto mb-3 animate-spin text-indigo-300" size={22} />
-            Loading notes...
-          </div>
-        ) : notes.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/10 py-10 text-center text-sm text-slate-500">
-            No notes yet
-          </div>
-        ) : (
-          notes.map((note) => {
-            const isDeleting = deletingIds.has(note.id);
-
-            return (
-              <article
-                key={note.id}
-                className={`rounded-2xl border border-white/10 bg-black/20 p-4 transition ${
-                  isDeleting ? 'opacity-50' : 'hover:border-indigo-400/30'
-                }`}
-              >
-                <div className="mb-3 flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-slate-400">
-                    <UserCircle className="text-indigo-300" size={16} />
-                    <span className="font-semibold text-slate-300">{getCreatorLabel(note)}</span>
-                    <span>•</span>
-                    <time>{formatDate(note.createdAt)}</time>
+      {actionError && (
+        <div className="mb-4">
+          <ErrorState message={actionError} />
+        </div>
+      )}
+      {loading ? (
+        <LoadingState label="Loading notes..." />
+      ) : loadError ? (
+        <ErrorState
+          message={loadError}
+          onRetry={() => setRetry((value) => value + 1)}
+        />
+      ) : notes.length === 0 ? (
+        <EmptyState
+          icon={MessageSquareText}
+          title="No notes yet"
+          description="Add the first update using the note box above."
+        />
+      ) : (
+        <div className="space-y-3">
+          <SearchField
+            label="Search notes"
+            placeholder="Search note text or author..."
+            value={search}
+            onChange={setSearch}
+          />
+          <p
+            role="status"
+            className="text-xs tabular-nums text-muted-foreground"
+          >
+            Showing {filteredNotes.length} of {notes.length} notes
+          </p>
+          {filteredNotes.length === 0 ? (
+            <EmptyState
+              icon={MessageSquareText}
+              title="No matching notes"
+              description="Try another word or author name."
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setSearch('')}
+                >
+                  Clear note search
+                </Button>
+              }
+            />
+          ) : (
+            <div className="max-h-[32rem] space-y-3 overflow-y-auto overscroll-contain pr-1">
+              {filteredNotes.map((note) => (
+                <article
+                  key={note.id}
+                  className="rounded-lg border border-border bg-background p-4"
+                >
+                  <div className="mb-3 flex items-start justify-between gap-3 border-b border-border/60 pb-3">
+                    <div className="min-w-0 text-xs text-muted-foreground">
+                      <p className="flex items-start gap-2 font-semibold text-foreground">
+                        <UserCircle
+                          className="shrink-0 text-primary"
+                          size={16}
+                          aria-hidden="true"
+                        />
+                        <span className="[overflow-wrap:anywhere]">
+                          {note.createdBy?.name ||
+                            note.createdBy?.email ||
+                            'Unknown author'}
+                        </span>
+                      </p>
+                      <time
+                        dateTime={note.createdAt}
+                        className="mt-1 block tabular-nums"
+                      >
+                        {formatDateTime(note.createdAt)}
+                      </time>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-11 shrink-0 text-muted-foreground hover:bg-error-wash hover:text-error"
+                      aria-label={`Delete note by ${note.createdBy?.name || note.createdBy?.email || 'unknown author'} from ${formatDateTime(note.createdAt)}`}
+                      onClick={(event) => {
+                        deleteTriggerRef.current = event.currentTarget;
+                        setPendingDelete(note);
+                      }}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </Button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteNote(note.id)}
-                    disabled={isDeleting}
-                    className="rounded-lg p-2 text-muted-foreground transition hover:bg-error-wash hover:text-error disabled:cursor-wait"
-                    title="Delete note"
-                  >
-                    {isDeleting ? <Loader2 className="animate-spin" size={16} /> : <Trash2 size={16} />}
-                  </button>
-                </div>
-                <p className="whitespace-pre-wrap text-sm leading-6 text-slate-200">{note.content}</p>
-              </article>
-            );
-          })
-        )}
-      </div>
+                  <p className="whitespace-pre-wrap text-sm leading-7 text-foreground [overflow-wrap:anywhere]">
+                    {note.content}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) closeDelete();
+        }}
+        title="Delete this note?"
+        description={
+          <>
+            <span className="mb-2 block">
+              This permanently removes the note. Check the preview before
+              continuing.
+            </span>
+            <span className="block max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-muted p-3 text-foreground [overflow-wrap:anywhere]">
+              {pendingDelete?.content}
+            </span>
+          </>
+        }
+        destructive
+        confirmLabel="Delete note"
+        loading={deleting}
+        onConfirm={handleDeleteNote}
+      />
     </section>
   );
 }
