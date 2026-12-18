@@ -1,0 +1,18 @@
+# 10 improvements to client management
+
+- **Find clients using more details.** Client search now checks contact names, company names, email addresses and phone numbers. It ignores extra spaces and differences between capital and lowercase letters, and can find a phone number even when it is entered with spaces or brackets.
+- **See who has portal access.** New All clients, Portal active and Portal not enabled buttons show how many clients are in each group. Staff can combine these options with search and branch filters to quickly find clients who still need portal access.
+- **Choose the order of the client list.** Staff can sort clients alphabetically by contact name, alphabetically by company, or with the newest clients first. Changing the order returns the list to its first page.
+- **Browse shorter, clearer pages.** The client list now shows 10 clients at a time, with page controls and a count showing which results are on screen. Searching or changing a filter starts from the first page so matching clients are easy to find.
+- **Recover from loading problems.** If clients cannot be loaded, the page explains the problem and provides a Retry button. It no longer presents a failed request as an empty client list. Quickly changing branches also keeps an older response from replacing the currently selected branch's clients.
+- **Read contact details and get in touch more easily.** Client names, company names and email addresses can wrap instead of being cut short. On phones, identity and contact details use the full width of the client card. Email addresses open an email message and phone numbers open the device's calling application.
+- **Understand client actions at a glance.** Documents and Edit buttons now include visible words alongside their icons. These controls and Enable Portal have larger tap areas, making them easier to use on a phone. The action column also has a visible heading.
+- **Add and edit clients with clearer guidance.** Forms identify the required fields, provide phone-number guidance and connect labels to their inputs. Save controls stay visible while scrolling. During saving, the form shows progress and prevents repeat submissions or accidental closing; failed saves explain the problem and keep the entered details available for another attempt.
+- **Find and read shared documents more easily.** The document window shows a document count and supports searching names and descriptions. Cards display each document's description and sharing date, with clearly named Open and Remove actions. On phones, document details and actions have room to stay readable, and the list and sharing form use one scrolling area.
+- **Share documents with clearer feedback.** The sharing form marks required fields, explains the link format and checks for a document name and a full web link. It shows progress while sharing and keeps the draft after a failed attempt. A sharing error leaves the existing document list visible, while document-loading errors have their own Retry button. Successful sharing and removal show a confirmation message.
+
+## Verification
+
+Frontend TypeScript, targeted lint and the production build passed. Twelve Chromium workflow checks passed against the production build using sample API responses, including desktop and 320-pixel phone layouts, search, sorting, pagination, portal filters, loading retries, delayed branch responses, field permissions, save failures, document search, sharing and removal. Screenshots were reviewed and the phone layouts were refined after review.
+
+The browser checks use sample data and do not modify customer records.

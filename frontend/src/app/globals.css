@@ -487,6 +487,22 @@ select.text-white {
 }
 
 @media (max-width: 767px) {
+  .responsive-table.client-directory-table {
+    display: block;
+  }
+
+  /* Client identity and contact details need the full card width on phones. */
+  .responsive-table.client-directory-table td[data-label='Client'],
+  .responsive-table.client-directory-table td[data-label='Contact'] {
+    display: block;
+  }
+
+  .responsive-table.client-directory-table td[data-label='Client']::before,
+  .responsive-table.client-directory-table td[data-label='Contact']::before {
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+
   .responsive-table {
     border-collapse: separate;
     border-spacing: 0 0.75rem;

@@ -1,7 +1,7 @@
 'use client';
 
 import { formatDate as fmtDate } from '@/lib/format';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import DashboardLayout from '@/components/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
@@ -13,9 +13,10 @@ import BranchSelect, { BranchBadge } from '@/components/BranchSelect';
 import InsuranceAdvisoryBanner from '@/components/InsuranceAdvisoryBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import SearchField from '@/components/SearchField';
+import Pagination from '@/components/Pagination';
 import api from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { sanitizePhone, validateEmail, validatePhone } from '@/lib/validation';
@@ -50,7 +51,11 @@ interface SharedDocument {
 }
 
 const fieldInputClass =
-  'min-h-24 w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60';
+  'min-h-24 w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-base sm:text-sm shadow-xs outline-none transition focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60';
+const selectClass = 'h-11 w-full rounded-lg border border-input bg-card px-3 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm';
+const CLIENTS_PER_PAGE = 10;
+type PortalFilter = 'all' | 'active' | 'not-enabled';
+type ClientSort = 'name' | 'company' | 'newest';
 
 export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
@@ -59,6 +64,14 @@ export default function ClientsPage() {
   const [isEditing, setIsEditing] = useState<string | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [portalFilter, setPortalFilter] = useState<PortalFilter>('all');
+  const [sortBy, setSortBy] = useState<ClientSort>('name');
+  const [page, setPage] = useState(1);
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const clientRequest = useRef(0);
+  const documentRequest = useRef(0);
   const [fieldAccess, setFieldAccess] = useState<FieldAccessMap>({});
   const [formData, setFormData] = useState({
     name: '',
@@ -81,6 +94,8 @@ export default function ClientsPage() {
   const [newDoc, setNewDoc] = useState({ name: '', url: '', description: '' });
   const [isUploading, setIsUploading] = useState(false);
   const [docError, setDocError] = useState('');
+  const [docSaveError, setDocSaveError] = useState('');
+  const [documentQuery, setDocumentQuery] = useState('');
 
   const [createUserTarget, setCreateUserTarget] = useState<Client | null>(null);
   const [creatingUser, setCreatingUser] = useState(false);
@@ -89,6 +104,7 @@ export default function ClientsPage() {
   const [removingDoc, setRemovingDoc] = useState(false);
 
   const resetForm = () => {
+    setSaveError('');
     setFormData({
       name: '',
       companyName: '',
@@ -104,36 +120,38 @@ export default function ClientsPage() {
     setIsEditing(null);
   };
 
-  const fetchClients = async () => {
+  const fetchClients = useCallback(async () => {
+    const request = ++clientRequest.current;
+    setLoading(true);
+    setLoadError('');
     try {
       const res = await api.get('clients', { params: branchParams(selectedBranchId) });
-      setClients(res.data);
+      if (request === clientRequest.current) setClients(res.data);
     } catch (err) {
-      console.error('Failed to fetch clients:', err);
-      toast.error('Could not load clients.');
+      if (request === clientRequest.current) setLoadError(getApiErrorMessage(err, 'Could not load clients. Please try again.'));
     } finally {
-      setLoading(false);
+      if (request === clientRequest.current) setLoading(false);
     }
-  };
+  }, [selectedBranchId]);
 
   const fetchDocuments = async (clientId: string) => {
+    const request = ++documentRequest.current;
     setDocLoading(true);
+    setDocError('');
     try {
       const res = await api.get(`documents?clientId=${clientId}`);
-      setDocuments(Array.isArray(res.data) ? res.data : []);
-      setDocError('');
+      if (request === documentRequest.current) setDocuments(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      console.error(err);
-      setDocError('Could not load shared documents.');
+      if (request === documentRequest.current) setDocError(getApiErrorMessage(err, 'Could not load shared documents.'));
     } finally {
-      setDocLoading(false);
+      if (request === documentRequest.current) setDocLoading(false);
     }
   };
 
   useEffect(() => {
     fetchClients();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedBranchId]);
+    return () => { clientRequest.current += 1; };
+  }, [fetchClients]);
 
   useEffect(() => {
     getEffectiveFieldPermissions('client')
@@ -151,21 +169,21 @@ export default function ClientsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const emailError = validateEmail(formData.email);
-    if (emailError) {
-      toast.error(emailError);
+    if (saving) return;
+    const validationError = !formData.name.trim() ? 'Enter a contact name.'
+      : !formData.email.trim() ? 'Enter an email address.'
+      : validateEmail(formData.email) || validatePhone(formData.phone);
+    if (validationError) {
+      setSaveError(validationError);
       return;
     }
-    const phoneError = validatePhone(formData.phone);
-    if (phoneError) {
-      toast.error(phoneError);
-      return;
-    }
+    setSaving(true);
+    setSaveError('');
     try {
       const payload = {
-        name: formData.name,
-        companyName: formData.companyName,
-        email: formData.email,
+        name: formData.name.trim(),
+        companyName: formData.companyName.trim(),
+        email: formData.email.trim(),
         phone: formData.phone,
         branch_id: formData.branch_id,
         ...(canEditField('billing_notes') ? { billing_notes: formData.billing_notes.trim() || null } : {}),
@@ -183,7 +201,9 @@ export default function ClientsPage() {
       toast.success(isEditing ? 'Client updated.' : 'Client created.');
     } catch (err) {
       console.error(err);
-      toast.error(getApiErrorMessage(err, 'An error occurred while saving the client.'));
+      setSaveError(getApiErrorMessage(err, 'Could not save this client. Your entries are still here; please try again.'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -208,9 +228,20 @@ export default function ClientsPage() {
 
   const handleShareDocument = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedClient) return;
+    if (!selectedClient || isUploading) return;
+    if (!newDoc.name.trim()) {
+      setDocSaveError('Enter a document name.');
+      return;
+    }
+    try {
+      const url = new URL(newDoc.url.trim());
+      if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Invalid protocol');
+    } catch {
+      setDocSaveError('Enter a full document link starting with https:// or http://.');
+      return;
+    }
     setIsUploading(true);
-    setDocError('');
+    setDocSaveError('');
     try {
       await api.post('documents', {
         name: newDoc.name.trim(),
@@ -219,10 +250,11 @@ export default function ClientsPage() {
         clientId: selectedClient.id,
       });
       setNewDoc({ name: '', url: '', description: '' });
+      toast.success('Document shared with the client.');
       fetchDocuments(selectedClient.id);
     } catch (err) {
       console.error(err);
-      setDocError(getApiErrorMessage(err, 'Could not share this document.'));
+      setDocSaveError(getApiErrorMessage(err, 'Could not share this document. Your entries are still here; please try again.'));
     } finally {
       setIsUploading(false);
     }
@@ -233,6 +265,7 @@ export default function ClientsPage() {
     setRemovingDoc(true);
     try {
       await api.delete(`documents/${removeDocTarget}`);
+      toast.success('Document removed from the client portal.');
       if (selectedClient) fetchDocuments(selectedClient.id);
     } catch (err) {
       console.error(err);
@@ -244,6 +277,7 @@ export default function ClientsPage() {
   };
 
   const handleEdit = (client: Client) => {
+    setSaveError('');
     setFormData({
       name: client.name,
       companyName: client.companyName || '',
@@ -260,12 +294,25 @@ export default function ClientsPage() {
     setShowModal(true);
   };
 
-  const filteredClients = clients.filter(
-    (client) =>
-      !searchQuery ||
-      client.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (client.companyName || '').toLowerCase().includes(searchQuery.toLowerCase()),
+  const query = searchQuery.trim().toLowerCase();
+  const phoneQuery = query.replace(/\D/g, '');
+  const searchedClients = clients.filter((client) =>
+    !query || [client.name, client.companyName, client.email, client.phone].some((value) => value?.toLowerCase().includes(query))
+    || (phoneQuery.length > 0 && /^[+\d\s().-]+$/.test(query) && client.phone?.replace(/\D/g, '').includes(phoneQuery)),
   );
+  const activeCount = searchedClients.filter((client) => client.users?.length > 0).length;
+  const filteredClients = searchedClients.filter((client) => portalFilter === 'all'
+    || (portalFilter === 'active' ? client.users?.length > 0 : !client.users?.length))
+    .sort((a, b) => sortBy === 'newest'
+      ? new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || a.name.localeCompare(b.name)
+      : (sortBy === 'company' ? a.companyName || '' : a.name).localeCompare(sortBy === 'company' ? b.companyName || '' : b.name)
+        || a.name.localeCompare(b.name));
+  const pageCount = Math.max(1, Math.ceil(filteredClients.length / CLIENTS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const pageStart = (currentPage - 1) * CLIENTS_PER_PAGE;
+  const visibleClients = filteredClients.slice(pageStart, pageStart + CLIENTS_PER_PAGE);
+  const visibleDocuments = documents.filter((doc) => [doc.name, doc.description].some((value) => value?.toLowerCase().includes(documentQuery.trim().toLowerCase())));
+  const resetFilters = () => { setSearchQuery(''); setPortalFilter('all'); setSelectedBranchId(''); setPage(1); };
 
   return (
     <DashboardLayout>
@@ -289,20 +336,44 @@ export default function ClientsPage() {
 
       <div className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-card shadow-sm">
         <div className="border-b border-border p-4">
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_240px]">
+          <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_180px]">
             <SearchField
               value={searchQuery}
-              onChange={setSearchQuery}
-              placeholder="Search clients..."
-              className="w-full sm:max-w-sm"
+              onChange={(value) => { setSearchQuery(value); setPage(1); }}
+              label="Search clients"
+              placeholder="Name, company, email or phone"
+              className="w-full"
             />
-            <BranchSelect value={selectedBranchId} onChange={setSelectedBranchId} label="Filter Branch" />
+            <BranchSelect value={selectedBranchId} onChange={(value) => { setSelectedBranchId(value); setPage(1); }} label="Filter branch" />
+            <div className="space-y-1">
+              <label htmlFor="client-sort" className="text-eyebrow block">Sort clients</label>
+              <select id="client-sort" className={selectClass} value={sortBy} onChange={(e) => { setSortBy(e.target.value as ClientSort); setPage(1); }}>
+                <option value="name">Contact name A–Z</option>
+                <option value="company">Company name A–Z</option>
+                <option value="newest">Newest first</option>
+              </select>
+            </div>
           </div>
+          <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by portal access">
+            {([
+              { value: 'all', label: 'All clients', count: searchedClients.length },
+              { value: 'active', label: 'Portal active', count: activeCount },
+              { value: 'not-enabled', label: 'Portal not enabled', count: searchedClients.length - activeCount },
+            ] as const).map((filter) => (
+              <Button key={filter.value} variant={portalFilter === filter.value ? 'default' : 'outline'} className="min-h-11" aria-pressed={portalFilter === filter.value} onClick={() => { setPortalFilter(filter.value); setPage(1); }}>
+                {filter.label} {!loading && !loadError && <span className="tabular-nums">({filter.count})</span>}
+              </Button>
+            ))}
+            {(query || portalFilter !== 'all' || selectedBranchId) && <Button variant="ghost" className="min-h-11" onClick={resetFilters}>Clear filters</Button>}
+          </div>
+          {!loading && !loadError && <p role="status" className="mt-3 text-sm text-muted-foreground">{filteredClients.length ? `Showing ${pageStart + 1}–${Math.min(pageStart + CLIENTS_PER_PAGE, filteredClients.length)} of ${filteredClients.length} matching clients` : '0 matching clients'} · {clients.length} in {selectedBranchId ? 'this branch' : 'all branches'}</p>}
         </div>
 
         {loading ? (
           <LoadingState label="Loading clients..." />
-        ) : clients.length === 0 ? (
+        ) : loadError ? (
+          <div className="p-4"><ErrorState message={loadError} onRetry={fetchClients} /></div>
+        ) : clients.length === 0 && !selectedBranchId ? (
           <EmptyState
             icon={Users}
             title="No clients yet"
@@ -320,21 +391,21 @@ export default function ClientsPage() {
             }
           />
         ) : filteredClients.length === 0 ? (
-          <EmptyState icon={Search} title="No matching clients" description="Try a different search term." />
+          <EmptyState icon={Search} title="No matching clients" description="Try another name, company, email or phone, or clear the filters to see more clients." action={<Button variant="outline" onClick={resetFilters}>Clear filters</Button>} />
         ) : (
-          <div className="overflow-x-auto">
-            <Table className="responsive-table">
+          <>
+            <Table className="responsive-table client-directory-table">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="px-6 py-3 text-xs uppercase tracking-wider text-muted-foreground">Client / Company</TableHead>
                   <TableHead className="px-6 py-3 text-xs uppercase tracking-wider text-muted-foreground">Contact</TableHead>
                   <TableHead className="px-6 py-3 text-xs uppercase tracking-wider text-muted-foreground">Branch</TableHead>
                   <TableHead className="px-6 py-3 text-center text-xs uppercase tracking-wider text-muted-foreground">Portal</TableHead>
-                  <TableHead className="px-6 py-3" />
+                  <TableHead className="px-6 py-3 text-right text-xs uppercase tracking-wider text-muted-foreground">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredClients.map((client) => (
+                {visibleClients.map((client) => (
                   <TableRow key={client.id}>
                     <TableCell className="px-6 py-3.5 whitespace-normal" data-label="Client">
                       <div className="flex items-center gap-3">
@@ -342,10 +413,10 @@ export default function ClientsPage() {
                           <User size={16} />
                         </div>
                         <div className="min-w-0">
-                          <div className="truncate font-semibold text-foreground">{client.name}</div>
+                          <div className="break-words font-semibold text-foreground">{client.name}</div>
                           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                            <Building size={12} aria-hidden="true" />
-                            <span className="truncate">{client.companyName || 'No company'}</span>
+                            <Building size={12} className="shrink-0" aria-hidden="true" />
+                            <span className="min-w-0 break-words">{client.companyName || 'No company'}</span>
                           </div>
                         </div>
                       </div>
@@ -354,12 +425,12 @@ export default function ClientsPage() {
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 text-sm text-muted-foreground">
                           <Mail size={13} aria-hidden="true" />
-                          <span className="truncate">{client.email}</span>
+                          {client.email ? <a href={`mailto:${client.email}`} className="min-w-0 break-all rounded py-1 text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{client.email}</a> : <span>No email added</span>}
                         </div>
                         {client.phone && (
                           <div className="flex items-center gap-2 text-sm text-muted-foreground">
                             <Phone size={13} aria-hidden="true" />
-                            {client.phone}
+                            <a href={`tel:${client.phone.replace(/[^+\d]/g, '')}`} className="break-all rounded py-1 text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{client.phone}</a>
                           </div>
                         )}
                       </div>
@@ -373,18 +444,23 @@ export default function ClientsPage() {
                           Active
                         </span>
                       ) : (
-                        <Button variant="outline" size="sm" onClick={() => setCreateUserTarget(client)}>
+                        <Button variant="outline" size="sm" className="min-h-11" onClick={() => setCreateUserTarget(client)}>
                           Enable Portal
                         </Button>
                       )}
                     </TableCell>
                     <TableCell className="px-6 py-3.5 text-right whitespace-normal" data-label="Actions">
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
                         <Button
                           variant="ghost"
-                          size="icon-sm"
+                          size="sm"
+                          className="min-h-11"
                           onClick={() => {
                             setSelectedClient(client);
+                            setDocuments([]);
+                            setNewDoc({ name: '', url: '', description: '' });
+                            setDocSaveError('');
+                            setDocumentQuery('');
                             setShowDocsModal(true);
                             fetchDocuments(client.id);
                           }}
@@ -392,15 +468,18 @@ export default function ClientsPage() {
                           title="Manage documents"
                         >
                           <Folder size={16} />
+                          Documents
                         </Button>
                         <Button
                           variant="ghost"
-                          size="icon-sm"
+                          size="sm"
+                          className="min-h-11"
                           onClick={() => handleEdit(client)}
                           aria-label={`Edit ${client.name}`}
                           title="Edit client"
                         >
                           <Edit2 size={16} />
+                          Edit
                         </Button>
                       </div>
                     </TableCell>
@@ -408,13 +487,14 @@ export default function ClientsPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+            <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} summary={`Showing ${pageStart + 1}–${Math.min(pageStart + CLIENTS_PER_PAGE, filteredClients.length)} of ${filteredClients.length} clients`} />
+          </>
         )}
       </div>
 
       {/* Document management */}
-      <Dialog open={showDocsModal} onOpenChange={setShowDocsModal}>
-        <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden p-0 sm:max-w-4xl">
+      <Dialog open={showDocsModal} onOpenChange={(open) => { if (!isUploading && !removingDoc) { setShowDocsModal(open); if (!open) documentRequest.current += 1; } }}>
+        <DialogContent showCloseButton={!isUploading && !removingDoc} className="flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden p-0 sm:max-w-4xl">
           {selectedClient && (
             <>
               <DialogHeader className="border-b border-border p-5 text-left sm:p-6">
@@ -422,47 +502,53 @@ export default function ClientsPage() {
                 <DialogDescription>Share and manage files for this client.</DialogDescription>
               </DialogHeader>
 
-              <div className="grid flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
-                <div className="space-y-3 overflow-y-auto border-b border-border p-5 lg:border-b-0 lg:border-r">
-                  <h4 className="text-eyebrow mb-2">Shared documents</h4>
+              <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-2 lg:overflow-hidden">
+                <div className="space-y-3 border-b border-border p-5 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+                  <h4 className="text-eyebrow mb-2">Shared documents {!docLoading && !docError && `(${documents.length})`}</h4>
+                  {documents.length > 0 && <SearchField value={documentQuery} onChange={setDocumentQuery} label="Search documents" placeholder="Document name or description" />}
                   {docLoading ? (
                     <LoadingState label="Loading documents..." />
                   ) : docError ? (
-                    <ErrorState message={docError} />
+                    <ErrorState message={docError} onRetry={() => fetchDocuments(selectedClient.id)} />
                   ) : documents.length === 0 ? (
-                    <EmptyState icon={FileText} title="No documents shared yet" />
+                    <EmptyState icon={FileText} title="No documents shared yet" description="Add a document link using the form to share it with this client." />
+                  ) : visibleDocuments.length === 0 ? (
+                    <EmptyState icon={Search} title="No matching documents" action={<Button variant="outline" onClick={() => setDocumentQuery('')}>Clear document search</Button>} />
                   ) : (
-                    documents.map((doc) => (
+                    visibleDocuments.map((doc) => (
                       <div
                         key={doc.id}
-                        className="flex items-center justify-between rounded-lg border border-border bg-card p-3"
+                        className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border bg-card p-3"
                       >
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/8 text-primary">
+                        <div className="flex w-full min-w-0 items-start gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
                             <FileText size={16} />
                           </div>
-                          <div>
-                            <div className="text-sm font-semibold text-foreground">{doc.name}</div>
-                            <div className="text-[10px] text-muted-foreground">
-                              {fmtDate(doc.createdAt)}
+                          <div className="min-w-0">
+                            <div className="break-words text-sm font-semibold text-foreground">{doc.name}</div>
+                            {doc.description && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">{doc.description}</p>}
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              Shared {fmtDate(doc.createdAt)}
                             </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="icon-sm" asChild aria-label={`Download ${doc.name}`} title="Download">
+                        <div className="flex flex-wrap items-center gap-1 pl-12">
+                          <Button variant="outline" size="sm" className="min-h-11" asChild aria-label={`Open ${doc.name} in a new tab`} title="Open in a new tab">
                             <a href={doc.url} target="_blank" rel="noopener noreferrer">
                               <Download size={15} />
+                              Open
                             </a>
                           </Button>
                           <Button
                             variant="ghost"
-                            size="icon-sm"
-                            className="text-error hover:bg-error-wash hover:text-error"
+                            size="sm"
+                            className="min-h-11 text-error hover:bg-error-wash hover:text-error"
                             onClick={() => setRemoveDocTarget(doc.id)}
                             aria-label={`Remove ${doc.name}`}
                             title="Remove document"
                           >
                             <Trash2 size={15} />
+                            Remove
                           </Button>
                         </div>
                       </div>
@@ -470,48 +556,55 @@ export default function ClientsPage() {
                   )}
                 </div>
 
-                <div className="overflow-y-auto bg-muted/40 p-5">
+                <div className="bg-muted/40 p-5 lg:overflow-y-auto">
                   <h4 className="text-eyebrow mb-4">Share new document</h4>
-                  {docError && (
+                  {docSaveError && (
                     <div className="mb-4">
-                      <ErrorState message={docError} />
+                      <ErrorState message={docSaveError} />
                     </div>
                   )}
-                  <form onSubmit={handleShareDocument} className="space-y-4">
-                    <div className="space-y-1.5">
-                      <label className="text-sm font-medium text-muted-foreground">Document name</label>
-                      <Input
-                        type="text"
-                        placeholder="e.g. Service Agreement"
-                        value={newDoc.name}
-                        onChange={(e) => setNewDoc({ ...newDoc, name: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-sm font-medium text-muted-foreground">File URL / link</label>
-                      <Input
-                        type="url"
-                        className="font-mono"
-                        placeholder="https://example.com/file.pdf"
-                        value={newDoc.url}
-                        onChange={(e) => setNewDoc({ ...newDoc, url: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-sm font-medium text-muted-foreground">Description (optional)</label>
-                      <textarea
-                        className={fieldInputClass}
-                        placeholder="Brief note about this document..."
-                        value={newDoc.description}
-                        onChange={(e) => setNewDoc({ ...newDoc, description: e.target.value })}
-                      />
-                    </div>
-                    <Button type="submit" disabled={isUploading} className="w-full">
-                      {isUploading ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-                      Share Document
-                    </Button>
+                  <form onSubmit={handleShareDocument} aria-busy={isUploading}>
+                    <fieldset disabled={isUploading} className="space-y-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor="client-document-name" className="text-sm font-medium text-muted-foreground">Document name (required)</label>
+                        <Input
+                          id="client-document-name"
+                          type="text"
+                          placeholder="e.g. Service Agreement"
+                          value={newDoc.name}
+                          onChange={(e) => setNewDoc({ ...newDoc, name: e.target.value })}
+                          required
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label htmlFor="client-document-url" className="text-sm font-medium text-muted-foreground">File URL / link (required)</label>
+                        <Input
+                          id="client-document-url"
+                          aria-describedby="client-document-help"
+                          type="url"
+                          className="font-mono"
+                          placeholder="https://example.com/file.pdf"
+                          value={newDoc.url}
+                          onChange={(e) => setNewDoc({ ...newDoc, url: e.target.value })}
+                          required
+                        />
+                        <p id="client-document-help" className="text-xs text-muted-foreground">Paste a full http:// or https:// link the client can access. Sharing a link does not change the file&apos;s access settings.</p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label htmlFor="client-document-description" className="text-sm font-medium text-muted-foreground">Description (optional)</label>
+                        <textarea
+                          id="client-document-description"
+                          className={fieldInputClass}
+                          placeholder="Brief note about this document..."
+                          value={newDoc.description}
+                          onChange={(e) => setNewDoc({ ...newDoc, description: e.target.value })}
+                        />
+                      </div>
+                      <Button type="submit" disabled={isUploading} className="w-full">
+                        {isUploading ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
+                        {isUploading ? 'Sharing document…' : 'Share document'}
+                      </Button>
+                    </fieldset>
                   </form>
                 </div>
               </div>
@@ -521,169 +614,187 @@ export default function ClientsPage() {
       </Dialog>
 
       {/* Create / edit client */}
-      <Dialog open={showModal} onOpenChange={setShowModal}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+      <Dialog open={showModal} onOpenChange={(open) => { if (!saving) setShowModal(open); }}>
+        <DialogContent showCloseButton={!saving} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{isEditing ? 'Edit Client' : 'Add New Client'}</DialogTitle>
+            <DialogDescription>Enter the client&apos;s contact details. Contact name and email are required.</DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-muted-foreground">Contact name</label>
-              <Input
-                type="text"
-                placeholder="e.g. Robert Fox"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-muted-foreground">Company name</label>
-              <Input
-                type="text"
-                placeholder="e.g. Acme Corp"
-                value={formData.companyName}
-                onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
+          <form onSubmit={handleSubmit} aria-busy={saving} className="space-y-4">
+            <fieldset disabled={saving} className="min-w-0 space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-muted-foreground">Email address</label>
+                <label htmlFor="client-contact-name" className="text-sm font-medium text-muted-foreground">Contact name (required)</label>
                 <Input
-                  type="email"
-                  placeholder="robert@example.com"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  id="client-contact-name"
+                  autoComplete="name"
+                  type="text"
+                  placeholder="e.g. Robert Fox"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   required
                 />
               </div>
+
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-muted-foreground">Phone number</label>
+                <label htmlFor="client-company-name" className="text-sm font-medium text-muted-foreground">Company name</label>
                 <Input
-                  type="tel"
-                  inputMode="numeric"
-                  placeholder="5550000000"
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: sanitizePhone(e.target.value) })}
+                  id="client-company-name"
+                  autoComplete="organization"
+                  type="text"
+                  placeholder="e.g. Acme Corp"
+                  value={formData.companyName}
+                  onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
                 />
               </div>
-            </div>
 
-            <BranchSelect
-              value={formData.branch_id}
-              onChange={(branchId) => setFormData({ ...formData, branch_id: branchId })}
-              includeAll={false}
-            />
-
-            {(canViewField('billing_notes') || canViewField('internal_notes')) && (
-              <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
-                {canViewField('billing_notes') && (
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-muted-foreground">Billing notes</label>
-                    <textarea
-                      disabled={!canEditField('billing_notes')}
-                      className={fieldInputClass}
-                      placeholder="Private billing notes"
-                      value={formData.billing_notes}
-                      onChange={(e) => setFormData({ ...formData, billing_notes: e.target.value })}
-                    />
-                  </div>
-                )}
-
-                {canViewField('internal_notes') && (
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-muted-foreground">Internal notes</label>
-                    <textarea
-                      disabled={!canEditField('internal_notes')}
-                      className={fieldInputClass}
-                      placeholder="Internal relationship notes"
-                      value={formData.internal_notes}
-                      onChange={(e) => setFormData({ ...formData, internal_notes: e.target.value })}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="mt-6 space-y-3 rounded-lg border border-border p-4">
-              <div>
-                <p className="text-sm font-semibold text-foreground">
-                  Daily service reports
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Email the client an AI-written summary with the report PDF attached.
-                </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label htmlFor="client-email" className="text-sm font-medium text-muted-foreground">Email address (required)</label>
+                  <Input
+                    id="client-email"
+                    autoComplete="email"
+                    type="email"
+                    placeholder="robert@example.com"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="client-phone" className="text-sm font-medium text-muted-foreground">Phone number</label>
+                  <Input
+                    id="client-phone"
+                    autoComplete="tel-national"
+                    aria-describedby="client-phone-help"
+                    type="tel"
+                    inputMode="numeric"
+                    placeholder="5550000000"
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: sanitizePhone(e.target.value) })}
+                  />
+                  <p id="client-phone-help" className="text-xs text-muted-foreground">10 digits, without a country code.</p>
+                </div>
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-                <input
-                  type="checkbox"
-                  checked={formData.reportEmailEnabled}
-                  onChange={(e) =>
-                    setFormData({ ...formData, reportEmailEnabled: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-border"
-                />
-                Email daily reports to this client
-              </label>
+              <BranchSelect
+                value={formData.branch_id}
+                onChange={(branchId) => setFormData({ ...formData, branch_id: branchId })}
+                includeAll={false}
+              />
 
-              {formData.reportEmailEnabled && (
-                <div className="space-y-3 border-l-2 border-border pl-4">
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-muted-foreground">
-                      When to send
-                    </label>
-                    <select
-                      className={fieldInputClass}
-                      value={formData.reportEmailMode}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          reportEmailMode: e.target.value as 'MANUAL' | 'AUTOMATIC',
-                        })
-                      }
-                    >
-                      <option value="MANUAL">
-                        After a supervisor reviews and publishes
-                      </option>
-                      <option value="AUTOMATIC">
-                        Automatically at end of shift
-                      </option>
-                    </select>
-                    <p className="text-xs text-muted-foreground">
-                      {formData.reportEmailMode === 'MANUAL'
-                        ? 'A supervisor checks the summary before the client sees it.'
-                        : 'Sent without review. The client receives whatever the summary says.'}
-                    </p>
-                  </div>
+              {(canViewField('billing_notes') || canViewField('internal_notes')) && (
+                <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+                  {canViewField('billing_notes') && (
+                    <div className="space-y-1.5">
+                      <label htmlFor="client-billing-notes" className="text-sm font-medium text-muted-foreground">Billing notes</label>
+                      <textarea
+                        id="client-billing-notes"
+                        disabled={!canEditField('billing_notes')}
+                        className={fieldInputClass}
+                        placeholder="Private billing notes"
+                        value={formData.billing_notes}
+                        onChange={(e) => setFormData({ ...formData, billing_notes: e.target.value })}
+                      />
+                    </div>
+                  )}
 
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-muted-foreground">
-                      Copy to (optional)
-                    </label>
-                    <input
-                      type="text"
-                      className={fieldInputClass}
-                      placeholder="facilities@example.com, ops@example.com"
-                      value={formData.reportEmailCc}
-                      onChange={(e) =>
-                        setFormData({ ...formData, reportEmailCc: e.target.value })
-                      }
-                    />
-                  </div>
+                  {canViewField('internal_notes') && (
+                    <div className="space-y-1.5">
+                      <label htmlFor="client-internal-notes" className="text-sm font-medium text-muted-foreground">Internal notes</label>
+                      <textarea
+                        id="client-internal-notes"
+                        disabled={!canEditField('internal_notes')}
+                        className={fieldInputClass}
+                        placeholder="Internal relationship notes"
+                        value={formData.internal_notes}
+                        onChange={(e) => setFormData({ ...formData, internal_notes: e.target.value })}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
 
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={() => setShowModal(false)}>
+              <div className="mt-6 space-y-3 rounded-lg border border-border p-4">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    Daily service reports
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Email the client an AI-written summary with the report PDF attached.
+                  </p>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={formData.reportEmailEnabled}
+                    onChange={(e) =>
+                      setFormData({ ...formData, reportEmailEnabled: e.target.checked })
+                    }
+                    className="h-4 w-4 rounded border-border"
+                  />
+                  Email daily reports to this client
+                </label>
+
+                {formData.reportEmailEnabled && (
+                  <div className="space-y-3 border-l-2 border-border pl-4">
+                    <div className="space-y-1.5">
+                      <label htmlFor="client-report-mode" className="text-sm font-medium text-muted-foreground">
+                        When to send
+                      </label>
+                      <select
+                        id="client-report-mode"
+                        className={selectClass}
+                        value={formData.reportEmailMode}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            reportEmailMode: e.target.value as 'MANUAL' | 'AUTOMATIC',
+                          })
+                        }
+                      >
+                        <option value="MANUAL">
+                          After a supervisor reviews and publishes
+                        </option>
+                        <option value="AUTOMATIC">
+                          Automatically at end of shift
+                        </option>
+                      </select>
+                      <p className="text-xs text-muted-foreground">
+                        {formData.reportEmailMode === 'MANUAL'
+                          ? 'A supervisor checks the summary before the client sees it.'
+                          : 'Sent without review. The client receives whatever the summary says.'}
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="client-report-cc" className="text-sm font-medium text-muted-foreground">
+                        Copy to (optional)
+                      </label>
+                      <input
+                        id="client-report-cc"
+                        type="text"
+                        className={selectClass}
+                        placeholder="facilities@example.com, ops@example.com"
+                        value={formData.reportEmailCc}
+                        onChange={(e) =>
+                          setFormData({ ...formData, reportEmailCc: e.target.value })
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+            </fieldset>
+            {saveError && <ErrorState message={saveError} />}
+            <DialogFooter sticky>
+              <Button type="button" variant="outline" disabled={saving} onClick={() => setShowModal(false)}>
                 Cancel
               </Button>
-              <Button type="submit">{isEditing ? 'Save Changes' : 'Add Client'}</Button>
-            </div>
+              <Button type="submit" disabled={saving}>{saving && <Loader2 size={16} className="animate-spin" />}{saving ? 'Saving client…' : isEditing ? 'Save changes' : 'Add client'}</Button>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
