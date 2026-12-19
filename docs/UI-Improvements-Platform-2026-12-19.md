@@ -1,0 +1,14 @@
+# Platform admin UI improvements — 19 December 2026
+
+1. **Search and filter subscriptions in one place.** Paid, manually assigned, free and queued plans now share one directory. Search by company, email, plan or reason, or use category buttons with counts. On phones, the directory appears before the grant forms.
+2. **Spot plans that need attention.** Free plans expiring within seven days have a warning badge and a dedicated filter. Lifetime access, remaining days, queued activation dates and paid billing periods have clearer labels.
+3. **Understand cancellation before confirming.** A new confirmation window explains whether access ends immediately or only a queued grant is removed, and confirms that company data and credits are kept. It supports keyboard focus, shows errors inside the window, and prevents repeated clicks while processing.
+4. **Preview free access grants.** Before saving, see the selected company, plan, duration, estimated expiry and AI availability. The preview also explains whether the grant replaces current access or waits behind a paid subscription.
+5. **Preview credit grants.** Choose common credit amounts with one click and see the current balance and expected balance after the grant. Invalid amounts get clear guidance.
+6. **Use the tenant directory comfortably on a phone.** Mobile cards show the company, account status, plan, users, credits, spending and join date. Long names and email addresses wrap within the screen, and copying tenant IDs is available without hovering.
+7. **Find account actions without a crowded row.** Plan and credit grants remain visible, while a Manage menu groups cancellation, suspension, reactivation and permanent deletion. Permanent deletion is separated and labelled clearly.
+8. **Browse tenants in manageable pages.** Choose 10, 25 or 50 tenants per page, see the displayed range and use previous/next controls. Search and filter changes return to the first page.
+9. **Navigate tabs with the keyboard.** Arrow keys move between admin tabs, Home and End jump to the first or last tab, and each selected tab is linked to its content for assistive technology.
+10. **Get clearer loading and recovery feedback.** Loading placeholders show the expected page layout. A failed first load has a retry screen, while a failed refresh keeps the last successful data visible with an explanation. The status message now describes when data was loaded instead of implying continuous updates.
+
+The frontend production build, TypeScript validation and targeted lint checks passed. Fourteen Chromium workflow checks covered desktop, 320-pixel phone layouts, pagination, search and filters, grant previews, cancellation success and failure, queued grants, keyboard focus, loading and retry behaviour. Browser checks used sample accounts and intercepted API responses; no customer data or real subscriptions were changed.

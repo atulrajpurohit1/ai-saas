@@ -11,6 +11,14 @@ import React, {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import PageHeader from '@/components/PageHeader';
+import PlanBadge from '@/components/platform/PlanBadge';
+import PlanDirectory from '@/components/platform/PlanDirectory';
+import TenantActions from '@/components/platform/TenantActions';
+import TenantMobileCards from '@/components/platform/TenantMobileCards';
+import CancelPlanDialog, {
+  type CancelPlanTarget,
+} from '@/components/platform/CancelPlanDialog';
+import { Skeleton } from '@/components/ui/skeleton';
 import { usePlatformAuth } from '@/context/PlatformAuthContext';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
@@ -22,7 +30,6 @@ import {
   type PlatformTenant,
   type AiUsageBreakdown,
   type RechargeAttempt,
-  daysLeft,
   cancelSubscription,
   createTenant,
   deleteTenant,
@@ -45,6 +52,8 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clipboard,
   Clock3,
   Coins,
@@ -64,7 +73,6 @@ import {
   ShieldCheck,
   Sparkles,
   Tag,
-  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -104,53 +112,6 @@ function usd(value: number) {
   })}`;
 }
 
-/**
- * A coloured pill for a tenant's plan.
- *
- * `plan` is how they came by it (paying, comped, nothing) and sets the colour;
- * `planName` is WHICH plan and sets the text. Showing only the former meant
- * every comped tenant read "Comped" -- the one thing the screen is for is
- * seeing who is on what, and the plan name was missing from it.
- *
- * The "AegisLead " prefix is dropped: every plan has it, so it is noise in a
- * table column this narrow.
- */
-function PlanBadge({
-  plan,
-  planName,
-}: {
-  plan: string;
-  planName?: string | null;
-}) {
-  const styles: Record<string, string> = {
-    TRIAL: 'bg-amber-500/15 text-amber-600 border-amber-500/30',
-    COMP: 'bg-violet-500/15 text-violet-600 border-violet-500/30',
-    STRIPE: 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30',
-    NONE: 'bg-muted text-muted-foreground border-border',
-  };
-  const fallback =
-    plan === 'STRIPE'
-      ? 'Paying'
-      : plan === 'COMP'
-        ? 'Comped'
-        : plan === 'TRIAL'
-          ? 'Trial'
-          : 'No Plan';
-  const label = planName
-    ? planName.replace(/^AegisLead\s+/, '').replace(/\s+Plan$/, '')
-    : fallback;
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold',
-        styles[plan] ?? styles.NONE,
-      )}
-    >
-      {label}
-    </span>
-  );
-}
-
 function StatCard({
   icon: Icon,
   label,
@@ -164,8 +125,8 @@ function StatCard({
 }) {
   return (
     <div className="group rounded-xl border border-border bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md motion-reduce:transform-none">
-      <div className="flex items-center gap-3 text-muted-foreground">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+      <div className="flex flex-wrap items-center gap-2 text-muted-foreground sm:gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
           <Icon size={17} />
         </span>
         <span className="text-xs font-semibold uppercase tracking-[0.08em]">
@@ -241,6 +202,10 @@ function SuperAdminContent() {
   const [cancelingId, setCancelingId] = useState<string | null>(null);
   const [subscriptionError, setSubscriptionError] = useState('');
   const [subscriptionNotice, setSubscriptionNotice] = useState('');
+  const [cancelTarget, setCancelTarget] = useState<CancelPlanTarget | null>(
+    null,
+  );
+  const cancelReturnFocus = useRef<HTMLElement | null>(null);
   const [creditTenantId, setCreditTenantId] = useState('');
   const [creditAmount, setCreditAmount] = useState(1000);
   const [creditReason, setCreditReason] = useState('');
@@ -262,6 +227,8 @@ function SuperAdminContent() {
   const [tenantStatus, setTenantStatus] = useState<TenantStatusFilter>('all');
   const [tenantPlan, setTenantPlan] = useState<TenantPlanFilter>('all');
   const [tenantSort, setTenantSort] = useState<TenantSort>('name');
+  const [tenantPage, setTenantPage] = useState(1);
+  const [tenantPageSize, setTenantPageSize] = useState(10);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [copiedTenantId, setCopiedTenantId] = useState<string | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<PlatformTenant | null>(
@@ -382,6 +349,36 @@ function SuperAdminContent() {
     });
   }, [tenantPlan, tenantQuery, tenantSort, tenantStatus, tenants]);
 
+  const pageCount = Math.max(
+    1,
+    Math.ceil(filteredTenants.length / tenantPageSize),
+  );
+  const currentPage = Math.min(tenantPage, pageCount);
+  const pageStart = (currentPage - 1) * tenantPageSize;
+  const pagedTenants = filteredTenants.slice(
+    pageStart,
+    pageStart + tenantPageSize,
+  );
+  const planRecipient = tenants.find(
+    (tenant) => tenant.tenantId === formTenantId,
+  );
+  const creditRecipient = tenants.find(
+    (tenant) => tenant.tenantId === creditTenantId,
+  );
+  const grantDays =
+    formExpiry === 'lifetime'
+      ? null
+      : formExpiry === 'custom'
+        ? formCustomDays
+        : Number(formExpiry);
+  const grantWillQueue =
+    !!planRecipient &&
+    planRecipient.plan === 'STRIPE' &&
+    planRecipient.hasProviderSubscription &&
+    (!planRecipient.currentPeriodEnd ||
+      new Date(planRecipient.currentPeriodEnd).getTime() >
+        (lastUpdated?.getTime() ?? 0));
+
   const passwordScore = useMemo(() => {
     if (!newPassword) return 0;
     return [
@@ -399,9 +396,13 @@ function SuperAdminContent() {
   };
 
   const copyTenantId = async (tenantId: string) => {
-    await navigator.clipboard.writeText(tenantId);
-    setCopiedTenantId(tenantId);
-    window.setTimeout(() => setCopiedTenantId(null), 1600);
+    try {
+      await navigator.clipboard.writeText(tenantId);
+      setCopiedTenantId(tenantId);
+      window.setTimeout(() => setCopiedTenantId(null), 1600);
+    } catch {
+      setTenantError(`Could not copy automatically. Tenant ID: ${tenantId}`);
+    }
   };
 
   const submitGrant = async (event: React.FormEvent) => {
@@ -422,8 +423,12 @@ function SuperAdminContent() {
     if (formExpiry === 'lifetime') {
       expiresInDays = undefined;
     } else if (formExpiry === 'custom') {
-      if (!Number.isInteger(formCustomDays) || formCustomDays < 1) {
-        setFormError('Enter a whole number of days for custom access.');
+      if (
+        !Number.isInteger(formCustomDays) ||
+        formCustomDays < 1 ||
+        formCustomDays > 3650
+      ) {
+        setFormError('Enter 1 to 3,650 whole days for custom access.');
         return;
       }
       expiresInDays = formCustomDays;
@@ -502,44 +507,52 @@ function SuperAdminContent() {
     }
   };
 
+  const openCancellation = (
+    target: CancelPlanTarget,
+    returnFocusTo?: HTMLElement | null,
+  ) => {
+    cancelReturnFocus.current =
+      returnFocusTo ?? (document.activeElement as HTMLElement);
+    setSubscriptionError('');
+    setSubscriptionNotice('');
+    setCancelTarget(target);
+  };
+
+  const openSuspend = (tenant: PlatformTenant) => {
+    setSuspendTarget(tenant);
+    setSuspendReason('');
+    setTenantError('');
+    setTenantNotice('');
+  };
+
+  const openDelete = (tenant: PlatformTenant) => {
+    setDeleteTarget(tenant);
+    setDeleteConfirmName('');
+    setTenantError('');
+    setTenantNotice('');
+  };
+
   const revoke = async (row: CompRow) => {
-    const who = row.tenantName ?? row.tenantId;
-    if (
-      !window.confirm(
-        row.scheduled
-          ? `Cancel the queued free plan for ${who}? Their paid plan is unaffected -- nothing will take over when it ends.`
-          : `Revoke free access for ${who}? They will lose it immediately.`,
-      )
-    ) {
-      return;
-    }
     setRevokingId(row.tenantId);
-    setError('');
+    setSubscriptionError('');
     try {
       await revokeComp({
         tenantId: row.tenantId,
         reason: 'Revoked from super-admin',
       });
+      setCancelTarget(null);
+      setSubscriptionNotice(
+        `${row.scheduled ? 'Queued free plan' : 'Free access'} cancelled for ${row.tenantName ?? row.tenantId}. Company data and credits have been kept.`,
+      );
       await load();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Could not revoke access.'));
+      setSubscriptionError(getApiErrorMessage(err, 'Could not revoke access.'));
     } finally {
       setRevokingId(null);
     }
   };
 
   const cancelTenantSubscription = async (tenant: PlatformTenant) => {
-    const billingMessage =
-      tenant.plan === 'STRIPE' && tenant.hasProviderSubscription
-        ? 'Plan access and recurring billing will end immediately. No refund will be issued.'
-        : 'Their plan access will end immediately.';
-    if (
-      !window.confirm(
-        `Cancel ${tenant.planName ?? 'the subscription'} for ${tenant.name}? ${billingMessage} Any queued free plan will also be cancelled. Company data and credits will be kept.`,
-      )
-    )
-      return;
-
     setCancelingId(tenant.tenantId);
     setSubscriptionError('');
     setSubscriptionNotice('');
@@ -548,6 +561,7 @@ function SuperAdminContent() {
         tenantId: tenant.tenantId,
         confirmName: tenant.name,
       });
+      setCancelTarget(null);
       setSubscriptionNotice(
         `Subscription cancelled for ${tenant.name}. Company data and credits have been kept.`,
       );
@@ -651,8 +665,47 @@ function SuperAdminContent() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-24 text-muted-foreground">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading platform data…
+      <div
+        role="status"
+        aria-label="Loading platform data"
+        className="space-y-5"
+      >
+        <span className="sr-only">Loading platform data. Please wait.</span>
+        <Skeleton className="h-10 w-56" />
+        <Skeleton className="h-16 w-full" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          {Array.from({ length: 6 }, (_, index) => (
+            <Skeleton key={index} className="h-28" />
+          ))}
+        </div>
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-80 w-full" />
+      </div>
+    );
+  }
+
+  if (error && !lastUpdated) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Platform overview" icon={ShieldCheck} />
+        <div
+          role="alert"
+          className="rounded-xl border border-error/30 bg-error-wash p-5"
+        >
+          <h2 className="font-semibold">Platform data could not be loaded</h2>
+          <p className="mt-2 text-sm">{error}</p>
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void refresh()}
+            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-error/30 px-4 text-sm font-semibold disabled:opacity-60"
+          >
+            <RefreshCw
+              className={cn('h-4 w-4', refreshing && 'animate-spin')}
+            />
+            {refreshing ? 'Retrying…' : 'Retry loading platform data'}
+          </button>
+        </div>
       </div>
     );
   }
@@ -713,7 +766,9 @@ function SuperAdminContent() {
             <div className="text-sm font-semibold text-foreground">
               {error || aiError || rechargeError
                 ? 'Some data is unavailable'
-                : 'Platform data is live'}
+                : refreshing
+                  ? 'Refreshing platform data'
+                  : 'Platform data loaded'}
             </div>
             <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
               <span>
@@ -726,7 +781,7 @@ function SuperAdminContent() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto [&>a]:min-h-11 [&>button]:min-h-11">
           <button
             type="button"
             onClick={() => void refresh()}
@@ -760,7 +815,9 @@ function SuperAdminContent() {
           role="alert"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span className="flex-1">{error}</span>
+          <span className="flex-1">
+            {error} Showing the last successfully loaded data.
+          </span>
           <button
             type="button"
             onClick={() => void refresh()}
@@ -811,7 +868,7 @@ function SuperAdminContent() {
 
       {!error && lastUpdated && (
         <div className="mb-6 rounded-xl border border-border bg-card p-4 shadow-sm">
-          <div className="mb-3 flex items-center gap-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             {reviewCount > 0 || rechargeError ? (
               <AlertTriangle className="h-4 w-4 text-amber-600" />
             ) : (
@@ -880,8 +937,32 @@ function SuperAdminContent() {
             key={t.key}
             type="button"
             role="tab"
+            id={`platform-tab-${t.key}`}
+            aria-controls={`platform-panel-${t.key}`}
             aria-selected={tab === t.key}
+            tabIndex={tab === t.key ? 0 : -1}
             onClick={() => setTab(t.key)}
+            onKeyDown={(event) => {
+              if (
+                !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)
+              )
+                return;
+              event.preventDefault();
+              const index = tabs.findIndex((item) => item.key === t.key);
+              const next =
+                event.key === 'Home'
+                  ? 0
+                  : event.key === 'End'
+                    ? tabs.length - 1
+                    : (index +
+                        (event.key === 'ArrowRight' ? 1 : -1) +
+                        tabs.length) %
+                      tabs.length;
+              setTab(tabs[next].key);
+              document
+                .getElementById(`platform-tab-${tabs[next].key}`)
+                ?.focus();
+            }}
             className={cn(
               'flex min-h-11 items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition',
               tab === t.key
@@ -910,17 +991,43 @@ function SuperAdminContent() {
           {subscriptionNotice}
         </p>
       )}
-      {(tab === 'trials' || tab === 'tenants') && subscriptionError && (
-        <p
-          role="alert"
-          className="mb-4 rounded-lg border border-error/30 bg-error-wash p-3 text-sm text-error"
-        >
-          {subscriptionError}
-        </p>
-      )}
+      {(tab === 'trials' || tab === 'tenants') &&
+        subscriptionError &&
+        !cancelTarget && (
+          <p
+            role="alert"
+            className="mb-4 rounded-lg border border-error/30 bg-error-wash p-3 text-sm text-error"
+          >
+            {subscriptionError}
+          </p>
+        )}
+
+      <CancelPlanDialog
+        target={cancelTarget}
+        busy={cancelingId !== null || revokingId !== null}
+        error={subscriptionError}
+        onClose={() => setCancelTarget(null)}
+        onReturnFocus={() => {
+          const focusTarget = cancelReturnFocus.current;
+          if (focusTarget?.isConnected) focusTarget.focus();
+          else document.getElementById(`platform-tab-${tab}`)?.focus();
+        }}
+        onConfirm={() => {
+          if (!cancelTarget || cancelingId !== null || revokingId !== null)
+            return;
+          if (cancelTarget.kind === 'free') void revoke(cancelTarget.comp);
+          else void cancelTenantSubscription(cancelTarget.tenant);
+        }}
+      />
 
       {tab === 'trials' && (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_1fr]">
+        <div
+          role="tabpanel"
+          id="platform-panel-trials"
+          aria-labelledby="platform-tab-trials"
+          tabIndex={0}
+          className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,360px)_1fr]"
+        >
           {/* Grant form */}
           <form
             ref={planGiftRef}
@@ -956,7 +1063,10 @@ function SuperAdminContent() {
                 <option value="">Select a tenant…</option>
                 {tenants.map((t) => (
                   <option key={t.tenantId} value={t.tenantId}>
-                    {t.name} {t.plan !== 'NONE' ? `(${t.plan})` : ''}
+                    {t.name}
+                    {t.planName
+                      ? ` (${t.planName.replace(/^AegisLead\s+/, '')})`
+                      : ''}
                   </option>
                 ))}
               </select>
@@ -986,6 +1096,7 @@ function SuperAdminContent() {
                     key={choice.key}
                     type="button"
                     onClick={() => setFormExpiry(choice.key)}
+                    aria-pressed={formExpiry === choice.key}
                     className={cn(
                       'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition',
                       formExpiry === choice.key
@@ -1018,19 +1129,59 @@ function SuperAdminContent() {
               <input
                 type="text"
                 value={formReason}
+                required
+                minLength={3}
+                maxLength={500}
                 onChange={(e) => setFormReason(e.target.value)}
                 placeholder="e.g. Pilot customer, agreed 30-day trial"
                 className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
               />
             </label>
 
+            {planRecipient && (
+              <div
+                className="mt-4 space-y-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs leading-5"
+                aria-label="Plan grant preview"
+              >
+                <p className="break-words font-semibold">
+                  {COMP_PLAN_LABELS[formPlan]} for {planRecipient.name}
+                </p>
+                <p>
+                  {grantDays === null
+                    ? 'Lifetime access, with no expiry.'
+                    : Number.isInteger(grantDays) &&
+                        grantDays >= 1 &&
+                        grantDays <= 3650
+                      ? `${grantDays} days of access${grantWillQueue ? ', counted from activation' : `, estimated until ${formatDate(new Date((lastUpdated?.getTime() ?? 0) + grantDays * 86400000).toISOString())}`}.`
+                      : 'Enter 1 to 3,650 whole days.'}
+                </p>
+                <p>
+                  {formPlan === 'TRIAL'
+                    ? 'AI features are excluded from this plan.'
+                    : 'Includes AI access. Credits are granted separately.'}
+                </p>
+                <p
+                  className={
+                    grantWillQueue
+                      ? 'font-medium text-amber-800'
+                      : 'text-muted-foreground'
+                  }
+                >
+                  {grantWillQueue
+                    ? 'This free plan will queue behind the paid subscription. The paid plan keeps running until it ends.'
+                    : planRecipient.plan !== 'NONE'
+                      ? `This replaces the current ${planRecipient.planName ?? 'plan'} immediately.`
+                      : 'Access starts immediately after the grant is saved.'}
+                </p>
+              </div>
+            )}
             <button
               type="submit"
               disabled={granting}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
             >
               {granting && <Loader2 className="h-4 w-4 animate-spin" />}
-              Grant access
+              {granting ? 'Granting access…' : 'Grant access'}
             </button>
           </form>
 
@@ -1083,12 +1234,56 @@ function SuperAdminContent() {
                 className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
               />
             </label>
+            <div
+              className="mt-2 flex flex-wrap gap-2"
+              aria-label="Quick credit amounts"
+            >
+              {[1000, 5000, 10000].map((amount) => (
+                <button
+                  key={amount}
+                  type="button"
+                  aria-pressed={creditAmount === amount}
+                  onClick={() => setCreditAmount(amount)}
+                  className={cn(
+                    'min-h-10 rounded-lg border px-3 text-xs font-medium',
+                    creditAmount === amount
+                      ? 'border-primary/30 bg-primary/10 text-primary'
+                      : 'border-border text-muted-foreground hover:bg-muted',
+                  )}
+                >
+                  +{amount.toLocaleString()}
+                </button>
+              ))}
+            </div>
+            {creditRecipient && (
+              <div
+                aria-label="Credit grant preview"
+                className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs leading-5"
+              >
+                <p className="break-words font-semibold">
+                  {creditRecipient.name}
+                </p>
+                <p>
+                  Current balance:{' '}
+                  {creditRecipient.creditBalance.toLocaleString()} credits
+                </p>
+                <p className="font-semibold">
+                  {Number.isInteger(creditAmount) &&
+                  creditAmount > 0 &&
+                  creditAmount <= 100000
+                    ? `After grant: ${(creditRecipient.creditBalance + creditAmount).toLocaleString()} credits`
+                    : 'Enter 1 to 100,000 whole credits.'}
+                </p>
+              </div>
+            )}
             <label className="mt-3 block text-xs font-medium text-muted-foreground">
               Reason
               <input
                 type="text"
                 maxLength={500}
                 value={creditReason}
+                required
+                minLength={3}
                 onChange={(e) => setCreditReason(e.target.value)}
                 placeholder="e.g. Pilot customer credit gift"
                 className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
@@ -1100,219 +1295,30 @@ function SuperAdminContent() {
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
             >
               {grantingCredits && <Loader2 className="h-4 w-4 animate-spin" />}
-              Grant credits
+              {grantingCredits ? 'Granting credits…' : 'Grant credits'}
             </button>
           </form>
 
-          {/* Active comps list */}
-          <div className="self-start rounded-xl border border-border bg-card lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            <div className="border-b border-border px-5 py-3 text-sm font-semibold text-foreground">
-              Active free plans ({activeComps.length})
-            </div>
-            {activeComps.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-muted-foreground">
-                No active free plans yet. Grant one on the left.
-              </p>
-            ) : (
-              <div className="divide-y divide-border">
-                {activeComps.map((row) => {
-                  const left = daysLeft(row.expiresAt);
-                  return (
-                    <div
-                      key={row.tenantId}
-                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-medium text-foreground">
-                            {row.tenantName ?? row.tenantId}
-                          </span>
-                          <PlanBadge plan={row.plan} planName={row.planName} />
-                        </div>
-                        <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {row.reason ?? 'No reason recorded'}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <div className="text-right">
-                          <div className="text-sm font-semibold text-foreground">
-                            {left === null
-                              ? 'Lifetime'
-                              : `${left} day${left === 1 ? '' : 's'} left`}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {row.expiresAt
-                              ? `Until ${formatDate(row.expiresAt)}`
-                              : 'No expiry'}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => revoke(row)}
-                          disabled={revokingId === row.tenantId}
-                          className="flex items-center gap-1.5 rounded-lg border border-error/30 px-2.5 py-1.5 text-xs font-medium text-error transition hover:bg-error-wash disabled:opacity-60"
-                        >
-                          {revokingId === row.tenantId ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-3.5 w-3.5" />
-                          )}
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-border bg-card lg:col-span-2">
-            <div className="border-b border-border px-5 py-3">
-              <h2 className="text-sm font-semibold text-foreground">
-                Paid & manual subscriptions ({otherSubscriptions.length})
-              </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Cancel a subscription to end plan access and stop its recurring
-                billing. Company data and credits are kept.
-              </p>
-            </div>
-            {otherSubscriptions.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-muted-foreground">
-                No active paid or manual subscriptions.
-              </p>
-            ) : (
-              <div className="divide-y divide-border">
-                {otherSubscriptions.map((tenant) => (
-                  <div
-                    key={tenant.tenantId}
-                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-sm font-medium text-foreground">
-                          {tenant.name}
-                        </span>
-                        <PlanBadge
-                          plan={tenant.plan}
-                          planName={tenant.planName}
-                        />
-                      </div>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {tenant.email}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <div className="text-right text-xs text-muted-foreground">
-                        <div>
-                          {tenant.hasProviderSubscription
-                            ? 'Stripe'
-                            : 'Manually assigned'}
-                        </div>
-                        {tenant.status === 'PAST_DUE' && (
-                          <div className="text-error">Payment past due</div>
-                        )}
-                        {tenant.status === 'TRIALING' && (
-                          <div>Trial period</div>
-                        )}
-                        {tenant.currentPeriodEnd && (
-                          <div>
-                            {tenant.cancelAtPeriodEnd ? 'Ends' : 'Period ends'}{' '}
-                            {formatDate(tenant.currentPeriodEnd)}
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void cancelTenantSubscription(tenant)}
-                        disabled={cancelingId !== null}
-                        aria-label={`Cancel subscription for ${tenant.name}`}
-                        className="flex items-center gap-1.5 rounded-lg border border-error/30 px-2.5 py-1.5 text-xs font-medium text-error transition hover:bg-error-wash disabled:opacity-60"
-                      >
-                        {cancelingId === tenant.tenantId ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Ban className="h-3.5 w-3.5" />
-                        )}
-                        Cancel subscription
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/*
-            Grants waiting on a paid plan. Only rendered when there are any:
-            an empty "nothing queued" panel is noise on a screen that already
-            has an empty state above it.
-          */}
-          {scheduledComps.length > 0 && (
-            <div className="rounded-xl border border-border bg-card lg:col-span-2">
-              <div className="border-b border-border px-5 py-3">
-                <div className="text-sm font-semibold text-foreground">
-                  Starting later ({scheduledComps.length})
-                </div>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  These tenants are inside a paid period. The free plan takes
-                  over when it ends -- their paid plan is untouched until then.
-                </p>
-              </div>
-              <div className="divide-y divide-border">
-                {scheduledComps.map((row) => (
-                  <div
-                    key={row.tenantId}
-                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-medium text-foreground">
-                          {row.tenantName ?? row.tenantId}
-                        </span>
-                        <PlanBadge plan={row.plan} planName={row.planName} />
-                      </div>
-                      <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {row.reason ?? 'No reason recorded'}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <div className="text-right">
-                        <div className="text-sm font-semibold text-foreground">
-                          {row.startsAt
-                            ? `Starts ${formatDate(row.startsAt)}`
-                            : 'Starts when their plan ends'}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {row.days
-                            ? `Then ${row.days} day${row.days === 1 ? '' : 's'}`
-                            : 'Then open-ended'}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => revoke(row)}
-                        disabled={revokingId === row.tenantId}
-                        className="flex items-center gap-1.5 rounded-lg border border-error/30 px-2.5 py-1.5 text-xs font-medium text-error transition hover:bg-error-wash disabled:opacity-60"
-                      >
-                        {revokingId === row.tenantId ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <PlanDirectory
+            tenants={tenants}
+            comps={comps}
+            busy={cancelingId !== null || revokingId !== null}
+            onCancel={(tenant) =>
+              openCancellation({ kind: 'subscription', tenant })
+            }
+            onRevoke={(comp) => openCancellation({ kind: 'free', comp })}
+          />
         </div>
       )}
 
       {tab === 'tenants' && (
-        <div className="space-y-4">
+        <div
+          role="tabpanel"
+          id="platform-panel-tenants"
+          aria-labelledby="platform-tab-tenants"
+          tabIndex={0}
+          className="min-w-0 space-y-4"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-foreground">
@@ -1516,14 +1522,20 @@ function SuperAdminContent() {
               <input
                 type="search"
                 value={tenantQuery}
-                onChange={(event) => setTenantQuery(event.target.value)}
+                onChange={(event) => {
+                  setTenantQuery(event.target.value);
+                  setTenantPage(1);
+                }}
                 placeholder="Search name, email, slug or tenant ID"
                 className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-9 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10"
               />
               {tenantQuery && (
                 <button
                   type="button"
-                  onClick={() => setTenantQuery('')}
+                  onClick={() => {
+                    setTenantQuery('');
+                    setTenantPage(1);
+                  }}
                   aria-label="Clear search"
                   className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
@@ -1534,9 +1546,10 @@ function SuperAdminContent() {
             <select
               aria-label="Filter by account status"
               value={tenantStatus}
-              onChange={(event) =>
-                setTenantStatus(event.target.value as TenantStatusFilter)
-              }
+              onChange={(event) => {
+                setTenantStatus(event.target.value as TenantStatusFilter);
+                setTenantPage(1);
+              }}
               className="h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary"
             >
               <option value="all">All statuses</option>
@@ -1546,13 +1559,14 @@ function SuperAdminContent() {
             <select
               aria-label="Filter by plan"
               value={tenantPlan}
-              onChange={(event) =>
-                setTenantPlan(event.target.value as TenantPlanFilter)
-              }
+              onChange={(event) => {
+                setTenantPlan(event.target.value as TenantPlanFilter);
+                setTenantPage(1);
+              }}
               className="h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary"
             >
               <option value="all">All plans</option>
-              <option value="STRIPE">Paying</option>
+              <option value="STRIPE">Paid & manual</option>
               <option value="TRIAL">Trial</option>
               <option value="COMP">Comped</option>
               <option value="NONE">No plan</option>
@@ -1560,9 +1574,10 @@ function SuperAdminContent() {
             <select
               aria-label="Sort tenants"
               value={tenantSort}
-              onChange={(event) =>
-                setTenantSort(event.target.value as TenantSort)
-              }
+              onChange={(event) => {
+                setTenantSort(event.target.value as TenantSort);
+                setTenantPage(1);
+              }}
               className="h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary"
             >
               <option value="name">Sort: Name</option>
@@ -1574,8 +1589,14 @@ function SuperAdminContent() {
           </div>
 
           <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
-            <span>
-              Showing {filteredTenants.length} of {tenants.length} tenants
+            <span role="status">
+              {filteredTenants.length
+                ? `${pageStart + 1}–${Math.min(pageStart + tenantPageSize, filteredTenants.length)} of ${filteredTenants.length}`
+                : '0'}{' '}
+              tenants
+              {filteredTenants.length !== tenants.length
+                ? ` (${tenants.length} total)`
+                : ''}
             </span>
             {(tenantQuery ||
               tenantStatus !== 'all' ||
@@ -1586,6 +1607,7 @@ function SuperAdminContent() {
                   setTenantQuery('');
                   setTenantStatus('all');
                   setTenantPlan('all');
+                  setTenantPage(1);
                 }}
                 className="font-semibold text-primary hover:underline"
               >
@@ -1594,8 +1616,25 @@ function SuperAdminContent() {
             )}
           </div>
 
-          <div className="max-h-[640px] overflow-auto rounded-xl border border-border bg-card shadow-sm">
-            <table className="w-full min-w-[1160px] text-sm">
+          <TenantMobileCards
+            tenants={pagedTenants}
+            copiedTenantId={copiedTenantId}
+            onCopy={(tenantId) => void copyTenantId(tenantId)}
+            busy={
+              busyTenantId !== null ||
+              cancelingId !== null ||
+              revokingId !== null
+            }
+            onGift={openGift}
+            onCancel={(tenant, returnFocusTo) =>
+              openCancellation({ kind: 'subscription', tenant }, returnFocusTo)
+            }
+            onSuspend={openSuspend}
+            onDelete={openDelete}
+          />
+
+          <div className="hidden max-h-[640px] overflow-auto rounded-xl border border-border bg-card shadow-sm lg:block">
+            <table className="w-full min-w-[930px] text-sm">
               <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur">
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   <th className="px-4 py-3 font-medium">
@@ -1644,7 +1683,7 @@ function SuperAdminContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredTenants.map((t) => (
+                {pagedTenants.map((t) => (
                   <tr
                     key={t.tenantId}
                     className={cn(
@@ -1713,80 +1752,23 @@ function SuperAdminContent() {
                       {formatDate(t.createdAt)}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openGift(t, 'plan')}
-                          className="flex items-center gap-1 rounded-lg border border-primary/25 px-2 py-1.5 text-xs font-medium text-primary transition hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-                          aria-label={`Gift a plan to ${t.name}`}
-                        >
-                          <Gift className="h-3.5 w-3.5" /> Plan
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openGift(t, 'credits')}
-                          className="flex items-center gap-1 rounded-lg border border-primary/25 px-2 py-1.5 text-xs font-medium text-primary transition hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-                          aria-label={`Gift credits to ${t.name}`}
-                        >
-                          <Coins className="h-3.5 w-3.5" /> Credits
-                        </button>
-                        {t.plan !== 'NONE' && (
-                          <button
-                            type="button"
-                            onClick={() => void cancelTenantSubscription(t)}
-                            disabled={
-                              cancelingId !== null ||
-                              busyTenantId === t.tenantId
-                            }
-                            aria-label={`Cancel subscription for ${t.name}`}
-                            className="flex items-center gap-1 rounded-lg border border-error/30 px-2 py-1.5 text-xs font-medium text-error transition hover:bg-error-wash disabled:opacity-60"
-                          >
-                            {cancelingId === t.tenantId ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Ban className="h-3.5 w-3.5" />
-                            )}
-                            Cancel subscription
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSuspendTarget(t);
-                            setSuspendReason('');
-                            setTenantError('');
-                            setTenantNotice('');
-                          }}
-                          disabled={busyTenantId === t.tenantId}
-                          title={
-                            t.isActive ? 'Suspend (reversible)' : 'Reactivate'
-                          }
-                          className="flex items-center gap-1 rounded-lg border border-border px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground disabled:opacity-50"
-                        >
-                          {busyTenantId === t.tenantId ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : t.isActive ? (
-                            <Ban className="h-3.5 w-3.5" />
-                          ) : (
-                            <RotateCcw className="h-3.5 w-3.5" />
-                          )}
-                          {t.isActive ? 'Suspend' : 'Reactivate'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeleteTarget(t);
-                            setDeleteConfirmName('');
-                            setTenantError('');
-                            setTenantNotice('');
-                          }}
-                          title="Delete permanently"
-                          className="flex items-center gap-1 rounded-lg border border-destructive/30 px-2 py-1.5 text-xs font-medium text-destructive transition hover:bg-destructive/10"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Delete
-                        </button>
-                      </div>
+                      <TenantActions
+                        tenant={t}
+                        busy={
+                          busyTenantId !== null ||
+                          cancelingId !== null ||
+                          revokingId !== null
+                        }
+                        onGift={openGift}
+                        onCancel={(tenant, returnFocusTo) =>
+                          openCancellation(
+                            { kind: 'subscription', tenant },
+                            returnFocusTo,
+                          )
+                        }
+                        onSuspend={openSuspend}
+                        onDelete={openDelete}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -1809,6 +1791,53 @@ function SuperAdminContent() {
               </tbody>
             </table>
           </div>
+
+          <nav
+            aria-label="Tenant pagination"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-xs"
+          >
+            <label className="flex items-center gap-2 text-muted-foreground">
+              Per page
+              <select
+                aria-label="Tenants per page"
+                value={tenantPageSize}
+                onChange={(event) => {
+                  setTenantPageSize(Number(event.target.value));
+                  setTenantPage(1);
+                }}
+                className="min-h-11 rounded-lg border border-border bg-background px-3 text-foreground"
+              >
+                {[10, 25, 50].map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setTenantPage(currentPage - 1)}
+                aria-label="Previous tenant page"
+                className="flex h-11 w-11 items-center justify-center rounded-lg border border-border hover:bg-muted disabled:opacity-40"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="tabular-nums">
+                Page {currentPage} of {pageCount}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage === pageCount}
+                onClick={() => setTenantPage(currentPage + 1)}
+                aria-label="Next tenant page"
+                className="flex h-11 w-11 items-center justify-center rounded-lg border border-border hover:bg-muted disabled:opacity-40"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </nav>
 
           {suspendTarget && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
@@ -1998,7 +2027,13 @@ function SuperAdminContent() {
       )}
 
       {tab === 'ai' && aiUsage && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div
+          role="tabpanel"
+          id="platform-panel-ai"
+          aria-labelledby="platform-tab-ai"
+          tabIndex={0}
+          className="grid min-w-0 gap-6 lg:grid-cols-2"
+        >
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <div className="border-b border-border px-4 py-3 text-sm font-semibold text-foreground">
               Cost by feature ({aiUsage.windowDays}d)
@@ -2077,7 +2112,13 @@ function SuperAdminContent() {
       )}
 
       {tab === 'ai' && !aiUsage && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-5">
+        <div
+          role="tabpanel"
+          id="platform-panel-ai"
+          aria-labelledby="platform-tab-ai"
+          tabIndex={0}
+          className="min-w-0 rounded-xl border border-amber-500/30 bg-amber-500/5 p-5"
+        >
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 text-amber-600" />
             <div>
@@ -2104,7 +2145,13 @@ function SuperAdminContent() {
       )}
 
       {tab === 'recharges' && (
-        <div className="space-y-4">
+        <div
+          role="tabpanel"
+          id="platform-panel-recharges"
+          aria-labelledby="platform-tab-recharges"
+          tabIndex={0}
+          className="min-w-0 space-y-4"
+        >
           {rechargeError ? (
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-5">
               <div className="flex items-start gap-3">
