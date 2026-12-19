@@ -2,10 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiUsageService } from '../ai/ai-usage.service';
 import { isCompActive } from '../billing/comp.util';
-import {
-  COMP_PLAN_LABELS,
-  compPlanOf,
-} from '../billing/comp-plan.constants';
+import { COMP_PLAN_LABELS, compPlanOf } from '../billing/comp-plan.constants';
 import {
   PACKAGE_LABELS,
   resolvePackageForModules,
@@ -151,10 +148,11 @@ export class PlatformMonitoringService {
               compExpiresAt: true,
               compPlan: true,
               compReason: true,
-              // Distinguishes a real Stripe payer from a fresh self-signup:
-              // both default to source=STRIPE, but only a paid subscription
-              // carries the provider id the webhook records. See `plan` below.
+              // Distinguishes Stripe billing from manually assigned access.
+              // Fresh signups have neither a provider id nor active modules.
               providerSubscriptionId: true,
+              currentPeriodEnd: true,
+              cancelAtPeriodEnd: true,
             },
           },
           // Needed to name a PAYING tenant's package, which has nowhere else
@@ -184,6 +182,11 @@ export class PlatformMonitoringService {
           status: sub.status,
           compExpiresAt: sub.compExpiresAt,
         });
+      const liveStripe =
+        !!sub &&
+        sub.source === 'STRIPE' &&
+        ['ACTIVE', 'TRIALING', 'PAST_DUE'].includes(sub.status) &&
+        (!!sub.providerSubscriptionId || tenant.modules.length > 0);
 
       // The account's email, for the Tenants table. Prefer the founding
       // owner; fall back to the first verified user, then the first user, so
@@ -206,22 +209,19 @@ export class PlatformMonitoringService {
         userCount: tenant._count.users,
         status: sub?.status ?? null,
         source: sub?.source ?? null,
+        hasProviderSubscription: !!sub?.providerSubscriptionId,
+        currentPeriodEnd: sub?.currentPeriodEnd ?? null,
+        cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false,
         // How the tenant came by their access -- paying, comped, or nothing.
         // Kept because the screen colours the row by it, but it is no longer
         // what the badge says: see planName.
-        plan: !sub
-          ? 'NONE'
-          : liveComp
-            ? sub.aiEnabled
-              ? 'COMP'
-              : 'TRIAL'
-            : // source defaults to STRIPE for every tenant at signup, so a
-              // self-serve account that has never paid would otherwise read as
-              // 'STRIPE' ("Paying"). It is only really paying once Stripe has
-              // recorded a subscription id; without one it has no plan.
-              sub.source === 'STRIPE' && !sub.providerSubscriptionId
-              ? 'NONE'
-              : sub.source,
+        plan: liveComp
+          ? sub.aiEnabled
+            ? 'COMP'
+            : 'TRIAL'
+          : liveStripe
+            ? 'STRIPE'
+            : 'NONE',
         // WHICH plan, by name. The screen used to show the line above, so
         // every comped tenant read "Comped" whether they had been given
         // Operations or the entire product.
@@ -231,25 +231,26 @@ export class PlatformMonitoringService {
         // Trial is off the table (it is the collision, and it is always a
         // comp). Null when there is no plan to name, and the screen falls back
         // to the kind of access.
-        planName: !sub
-          ? null
-          : liveComp
-            ? (() => {
-                const granted = compPlanOf(sub);
-                return granted ? COMP_PLAN_LABELS[granted] : null;
-              })()
-            : (() => {
-                // Lead Gen can sit on top of another package, so the tenant
-                // list names it as an add-on rather than showing nothing for
-                // a combination that is perfectly ordinary.
-                const { packageKey, leadGenAddOn } = resolvePackageForModules(
-                  (tenant.modules ?? []).map((row) => row.module),
-                );
-                if (!packageKey) return null;
-                return leadGenAddOn
-                  ? `${PACKAGE_LABELS[packageKey]} + Lead Gen`
-                  : PACKAGE_LABELS[packageKey];
-              })(),
+        planName:
+          !liveComp && !liveStripe
+            ? null
+            : liveComp
+              ? (() => {
+                  const granted = compPlanOf(sub);
+                  return granted ? COMP_PLAN_LABELS[granted] : null;
+                })()
+              : (() => {
+                  // Lead Gen can sit on top of another package, so the tenant
+                  // list names it as an add-on rather than showing nothing for
+                  // a combination that is perfectly ordinary.
+                  const { packageKey, leadGenAddOn } = resolvePackageForModules(
+                    (tenant.modules ?? []).map((row) => row.module),
+                  );
+                  if (!packageKey) return null;
+                  return leadGenAddOn
+                    ? `${PACKAGE_LABELS[packageKey]} + Lead Gen`
+                    : PACKAGE_LABELS[packageKey];
+                })(),
         aiEnabled: sub?.aiEnabled ?? false,
         compExpiresAt: liveComp ? sub.compExpiresAt : null,
         compReason: liveComp ? sub.compReason : null,

@@ -152,6 +152,59 @@ describe('PlatformMonitoringService.tenants', () => {
 
   const ALL_MODULES = ['LEAD_GEN', 'GUARD_TOUR', 'FINANCE'];
 
+  it('shows cancelled and expired plans as no plan even when historical modules remain', async () => {
+    const { service } = build({
+      tenants: [
+        tenantRow(
+          'cancelled-paid',
+          {
+            source: 'STRIPE',
+            status: 'CANCELED',
+            providerSubscriptionId: 'sub_old',
+          },
+          ALL_MODULES,
+        ),
+        tenantRow(
+          'cancelled-comp',
+          { source: 'COMP', status: 'CANCELED', aiEnabled: true },
+          ALL_MODULES,
+        ),
+        tenantRow(
+          'expired-comp',
+          {
+            source: 'COMP',
+            status: 'ACTIVE',
+            aiEnabled: true,
+            compExpiresAt: new Date(0),
+          },
+          ALL_MODULES,
+        ),
+      ],
+    });
+    const rows = await service.tenants();
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row.plan).toBe('NONE');
+      expect(row.planName).toBeNull();
+    }
+  });
+
+  it('includes manually assigned active plans without a Stripe subscription id', async () => {
+    const { service } = build({
+      tenants: [
+        tenantRow(
+          'manual',
+          { source: 'STRIPE', status: 'ACTIVE', providerSubscriptionId: null },
+          ['LEAD_GEN'],
+        ),
+      ],
+    });
+    const [row] = await service.tenants();
+    expect(row.plan).toBe('STRIPE');
+    expect(row.planName).toBe('AegisLead Generation');
+    expect(row.hasProviderSubscription).toBe(false);
+  });
+
   it('labels each tenant with the right plan and folds in AI cost', async () => {
     const { service } = build({
       tenants: [

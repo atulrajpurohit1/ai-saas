@@ -23,6 +23,7 @@ import {
   type AiUsageBreakdown,
   type RechargeAttempt,
   daysLeft,
+  cancelSubscription,
   createTenant,
   deleteTenant,
   getAiUsage,
@@ -237,6 +238,9 @@ function SuperAdminContent() {
   const [formError, setFormError] = useState('');
   const [formNotice, setFormNotice] = useState('');
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [cancelingId, setCancelingId] = useState<string | null>(null);
+  const [subscriptionError, setSubscriptionError] = useState('');
+  const [subscriptionNotice, setSubscriptionNotice] = useState('');
   const [creditTenantId, setCreditTenantId] = useState('');
   const [creditAmount, setCreditAmount] = useState(1000);
   const [creditReason, setCreditReason] = useState('');
@@ -316,6 +320,10 @@ function SuperAdminContent() {
   }, [tab, giftJump]);
 
   const activeComps = useMemo(() => comps.filter((c) => c.active), [comps]);
+  const otherSubscriptions = useMemo(
+    () => tenants.filter((tenant) => tenant.plan === 'STRIPE'),
+    [tenants],
+  );
   // Grants waiting on a paid plan to run out. Listed apart from the active
   // ones, because "has free access" and "will have free access" are different
   // answers to the only question this screen is asked.
@@ -520,6 +528,39 @@ function SuperAdminContent() {
     }
   };
 
+  const cancelTenantSubscription = async (tenant: PlatformTenant) => {
+    const billingMessage =
+      tenant.plan === 'STRIPE' && tenant.hasProviderSubscription
+        ? 'Plan access and recurring billing will end immediately. No refund will be issued.'
+        : 'Their plan access will end immediately.';
+    if (
+      !window.confirm(
+        `Cancel ${tenant.planName ?? 'the subscription'} for ${tenant.name}? ${billingMessage} Any queued free plan will also be cancelled. Company data and credits will be kept.`,
+      )
+    )
+      return;
+
+    setCancelingId(tenant.tenantId);
+    setSubscriptionError('');
+    setSubscriptionNotice('');
+    try {
+      await cancelSubscription({
+        tenantId: tenant.tenantId,
+        confirmName: tenant.name,
+      });
+      setSubscriptionNotice(
+        `Subscription cancelled for ${tenant.name}. Company data and credits have been kept.`,
+      );
+      await load();
+    } catch (err) {
+      setSubscriptionError(
+        getApiErrorMessage(err, 'Could not cancel the subscription.'),
+      );
+    } finally {
+      setCancelingId(null);
+    }
+  };
+
   const submitCreateTenant = async (event: React.FormEvent) => {
     event.preventDefault();
     setTenantError('');
@@ -627,7 +668,8 @@ function SuperAdminContent() {
       key: 'trials' as const,
       label: 'Plans & trials',
       icon: Gift,
-      count: activeComps.length + scheduledComps.length,
+      count:
+        activeComps.length + scheduledComps.length + otherSubscriptions.length,
     },
     {
       key: 'ai' as const,
@@ -859,6 +901,23 @@ function SuperAdminContent() {
           </button>
         ))}
       </div>
+
+      {(tab === 'trials' || tab === 'tenants') && subscriptionNotice && (
+        <p
+          role="status"
+          className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-600"
+        >
+          {subscriptionNotice}
+        </p>
+      )}
+      {(tab === 'trials' || tab === 'tenants') && subscriptionError && (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-error/30 bg-error-wash p-3 text-sm text-error"
+        >
+          {subscriptionError}
+        </p>
+      )}
 
       {tab === 'trials' && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_1fr]">
@@ -1104,6 +1163,82 @@ function SuperAdminContent() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-border bg-card lg:col-span-2">
+            <div className="border-b border-border px-5 py-3">
+              <h2 className="text-sm font-semibold text-foreground">
+                Paid & manual subscriptions ({otherSubscriptions.length})
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Cancel a subscription to end plan access and stop its recurring
+                billing. Company data and credits are kept.
+              </p>
+            </div>
+            {otherSubscriptions.length === 0 ? (
+              <p className="px-5 py-8 text-center text-sm text-muted-foreground">
+                No active paid or manual subscriptions.
+              </p>
+            ) : (
+              <div className="divide-y divide-border">
+                {otherSubscriptions.map((tenant) => (
+                  <div
+                    key={tenant.tenantId}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-medium text-foreground">
+                          {tenant.name}
+                        </span>
+                        <PlanBadge
+                          plan={tenant.plan}
+                          planName={tenant.planName}
+                        />
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {tenant.email}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <div className="text-right text-xs text-muted-foreground">
+                        <div>
+                          {tenant.hasProviderSubscription
+                            ? 'Stripe'
+                            : 'Manually assigned'}
+                        </div>
+                        {tenant.status === 'PAST_DUE' && (
+                          <div className="text-error">Payment past due</div>
+                        )}
+                        {tenant.status === 'TRIALING' && (
+                          <div>Trial period</div>
+                        )}
+                        {tenant.currentPeriodEnd && (
+                          <div>
+                            {tenant.cancelAtPeriodEnd ? 'Ends' : 'Period ends'}{' '}
+                            {formatDate(tenant.currentPeriodEnd)}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void cancelTenantSubscription(tenant)}
+                        disabled={cancelingId !== null}
+                        aria-label={`Cancel subscription for ${tenant.name}`}
+                        className="flex items-center gap-1.5 rounded-lg border border-error/30 px-2.5 py-1.5 text-xs font-medium text-error transition hover:bg-error-wash disabled:opacity-60"
+                      >
+                        {cancelingId === tenant.tenantId ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Ban className="h-3.5 w-3.5" />
+                        )}
+                        Cancel subscription
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -1595,6 +1730,25 @@ function SuperAdminContent() {
                         >
                           <Coins className="h-3.5 w-3.5" /> Credits
                         </button>
+                        {t.plan !== 'NONE' && (
+                          <button
+                            type="button"
+                            onClick={() => void cancelTenantSubscription(t)}
+                            disabled={
+                              cancelingId !== null ||
+                              busyTenantId === t.tenantId
+                            }
+                            aria-label={`Cancel subscription for ${t.name}`}
+                            className="flex items-center gap-1 rounded-lg border border-error/30 px-2 py-1.5 text-xs font-medium text-error transition hover:bg-error-wash disabled:opacity-60"
+                          >
+                            {cancelingId === t.tenantId ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Ban className="h-3.5 w-3.5" />
+                            )}
+                            Cancel subscription
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {

@@ -969,6 +969,16 @@ export class StripeService {
     return this.stripe().subscriptions.retrieve(subscriptionId);
   }
 
+  /** Immediate cancellation; retries also reconcile a cancelled provider row. */
+  async cancelSubscription(subscriptionId: string) {
+    const subscription = await this.retrieveSubscription(subscriptionId);
+    if (subscription.status === 'canceled') return;
+    await this.stripe().subscriptions.cancel(subscriptionId, {
+      invoice_now: false,
+      prorate: false,
+    });
+  }
+
   /** A charge, for finding the invoice a disputed payment belongs to. */
   async retrieveCharge(chargeId: string) {
     return this.stripe().charges.retrieve(chargeId);

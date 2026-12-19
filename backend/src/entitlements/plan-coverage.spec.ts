@@ -55,6 +55,7 @@ const ALLOWED_WITHOUT_PLAN: Record<string, string> = {
   '/platform/tenant-admin.controller.ts': 'platform admin',
   '/platform-auth/platform-auth.controller.ts': 'platform admin',
   '/billing/comp.controller.ts': 'platform admin',
+  '/billing/platform-subscriptions.controller.ts': 'platform admin',
 
   // Not tenant-scoped: infrastructure and static docs.
   '/health/health.controller.ts': 'infrastructure',

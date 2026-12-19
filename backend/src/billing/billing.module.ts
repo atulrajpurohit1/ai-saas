@@ -26,6 +26,8 @@ import { EmailModule } from '../email/email.module';
 import { PlatformAuthModule } from '../platform-auth/platform-auth.module';
 import { SaleCampaignController } from './sale-campaign.controller';
 import { SaleCampaignService } from './sale-campaign.service';
+import { PlatformSubscriptionsController } from './platform-subscriptions.controller';
+import { PlatformSubscriptionsService } from './platform-subscriptions.service';
 
 @Global()
 @Module({
@@ -36,6 +38,7 @@ import { SaleCampaignService } from './sale-campaign.service';
   controllers: [
     BillingController,
     CompController,
+    PlatformSubscriptionsController,
     CreditsController,
     CreditAutoRechargeController,
     StripeWebhookController,
@@ -43,6 +46,7 @@ import { SaleCampaignService } from './sale-campaign.service';
   ],
   providers: [
     BillingService,
+    PlatformSubscriptionsService,
     StripeService,
     SaleCampaignService,
     StripeWebhookService,

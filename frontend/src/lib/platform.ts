@@ -135,6 +135,9 @@ export interface PlatformTenant {
   userCount: number;
   status: string | null;
   source: string | null;
+  hasProviderSubscription: boolean;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
   /**
    * How the tenant came by their access: 'NONE' | 'TRIAL' | 'COMP' | 'STRIPE'.
    * Used for the badge colour, not its text -- see `planName`.
@@ -155,6 +158,18 @@ export interface PlatformTenant {
 
 export async function getTenants(): Promise<PlatformTenant[]> {
   const res = await platformApi.get<PlatformTenant[]>('platform/tenants');
+  return res.data;
+}
+
+/** Stops the current subscription and any queued free plan, keeping account data. */
+export async function cancelSubscription(input: {
+  tenantId: string;
+  confirmName: string;
+}): Promise<{ tenantId: string; canceled: boolean }> {
+  const res = await platformApi.post(
+    `platform/subscriptions/${input.tenantId}/cancel`,
+    { confirmName: input.confirmName },
+  );
   return res.data;
 }
 
