@@ -1,12 +1,11 @@
 'use client';
 
 import { formatDate as fmtDate } from '@/lib/format';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import EmptyState from '@/components/EmptyState';
-import LoadingState from '@/components/LoadingState';
 import ErrorState from '@/components/ErrorState';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Pagination from '@/components/Pagination';
@@ -15,6 +14,8 @@ import { Input } from '@/components/ui/input';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -24,7 +25,7 @@ import { getApiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { sanitizePhoneIntl, validateEmail } from '@/lib/validation';
 import { useNewIntent } from '@/hooks/useNewIntent';
-import { Plus, Search, User, Upload, Loader2, Users, Trash2, FileUp, X, ChevronDown, ArrowDownUp } from 'lucide-react';
+import { Plus, Search, User, Upload, Loader2, Users, Trash2, FileUp, X, ChevronDown, ArrowDownUp, Mail, Phone, Sparkles, MessageCircle, UserPlus, CheckCircle2, FileText, AlertCircle } from 'lucide-react';
 import LeadImportDialog from '@/components/LeadImportDialog';
 import { toast } from 'sonner';
 
@@ -72,7 +73,41 @@ const STATUS_OPTIONS = [
   { value: 'closed', label: 'Closed' },
 ] as const;
 type LeadSort = 'newest' | 'oldest' | 'name' | 'score';
-const LEADS_PER_PAGE = 10;
+type LeadFormField = 'name' | 'company' | 'email';
+type LeadFormErrors = Partial<Record<LeadFormField, string>>;
+
+function SearchMatch({ text, query }: { text: string; query: string }) {
+  const term = query.trim().toLocaleLowerCase();
+  if (!term) return <>{text}</>;
+  const parts: React.ReactNode[] = [];
+  const searchable = text.toLocaleLowerCase();
+  let start = 0;
+  let index = searchable.indexOf(term);
+  while (index !== -1) {
+    parts.push(text.slice(start, index));
+    parts.push(<mark key={index} className="rounded-sm bg-warning-wash px-0.5 text-foreground ring-1 ring-inset ring-warning/25">{text.slice(index, index + term.length)}</mark>);
+    start = index + term.length;
+    index = searchable.indexOf(term, start);
+  }
+  parts.push(text.slice(start));
+  return <>{parts}</>;
+}
+
+function LeadListLoading() {
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" className="p-4 sm:p-5">
+      <p className="mb-4 flex items-center gap-2 text-sm font-medium text-muted-foreground"><Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />Loading your leads…</p>
+      <div aria-hidden="true" className="space-y-3 animate-pulse motion-reduce:animate-none">
+        {Array.from({ length: 5 }, (_, index) => (
+          <div key={index} className="grid gap-3 rounded-xl border border-border/70 p-4 sm:grid-cols-[2fr_2fr_1fr_1fr] sm:items-center">
+            <div className="flex items-center gap-3"><div className="size-9 shrink-0 rounded-lg bg-muted" /><div className="w-full space-y-2"><div className="h-3 w-3/4 rounded bg-muted" /><div className="h-2.5 w-1/2 rounded bg-muted" /></div></div>
+            <div className="h-3 w-3/4 rounded bg-muted" /><div className="h-6 w-20 rounded-full bg-muted" /><div className="h-3 w-16 rounded bg-muted" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function LeadsPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -88,15 +123,27 @@ export default function LeadsPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [savingStatusId, setSavingStatusId] = useState<string | null>(null);
   const [savingLead, setSavingLead] = useState(false);
+  const [formErrors, setFormErrors] = useState<LeadFormErrors>({});
+  const [saveError, setSaveError] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  const [pdfFeedback, setPdfFeedback] = useState<{ name: string; state: 'loading' | 'success' | 'error'; message: string } | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [confirmTarget, setConfirmTarget] = useState<{ kind: 'delete' | 'convert'; lead: Lead } | null>(null);
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
+    if (!file.name.toLowerCase().endsWith('.pdf') || (file.type && file.type !== 'application/pdf')) {
+      setPdfFeedback({ name: file.name, state: 'error', message: 'Please choose a PDF document. Your existing entries have been kept.' });
+      return;
+    }
 
     setIsUploading(true);
+    setPdfFeedback({ name: file.name, state: 'loading', message: 'Reading your PDF. Please wait before editing the form.' });
+    setSaveError('');
     const formData = new FormData();
     formData.append('file', file);
 
@@ -107,14 +154,16 @@ export default function LeadsPage() {
 
       const { name, company, email } = res.data;
       setNewLead({
-        name: name !== 'Unknown' ? name : '',
-        company: company !== 'Unknown' ? company : '',
+        name: typeof name === 'string' && name !== 'Unknown' ? name : '',
+        company: typeof company === 'string' && company !== 'Unknown' ? company : '',
         email: email || '',
         phone: '',
       });
+      setFormErrors({});
+      setPdfFeedback({ name: file.name, state: 'success', message: 'PDF checked. Review the details below and fill in anything missing before saving.' });
     } catch (err) {
       console.error('PDF Analysis Error:', err);
-      toast.error(getApiErrorMessage(err, 'Could not analyze this PDF.'));
+      setPdfFeedback({ name: file.name, state: 'error', message: `${getApiErrorMessage(err, 'Could not read this PDF.')} Your existing entries have been kept. Try again or enter the details by hand.` });
     } finally {
       setIsUploading(false);
     }
@@ -194,29 +243,50 @@ export default function LeadsPage() {
 
   const handleAddLead = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingLead || isUploading) return;
+    const errors: LeadFormErrors = {};
+    if (!newLead.name.trim()) errors.name = 'Enter the contact’s name.';
+    if (!newLead.company.trim()) errors.company = 'Enter the company name.';
     const emailError = validateEmail(newLead.email);
-    if (emailError) {
-      toast.error(emailError);
+    if (emailError) errors.email = emailError;
+    setFormErrors(errors);
+    setSaveError('');
+    if (Object.keys(errors).length) {
+      window.requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus());
       return;
     }
     setSavingLead(true);
     try {
-      await api.post('leads', newLead);
+      await api.post('leads', Object.fromEntries(Object.entries(newLead).map(([key, value]) => [key, value.trim()])));
       setShowModal(false);
       setNewLead({ name: '', email: '', phone: '', company: '' });
+      setPdfFeedback(null);
+      setFormErrors({});
       toast.success('Lead created.');
       await fetchLeads();
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Could not create lead.'));
+      setSaveError(getApiErrorMessage(err, 'Could not save this lead. Please try again.'));
     } finally {
       setSavingLead(false);
     }
+  };
+
+  const updateLeadField = (field: keyof typeof newLead, value: string) => {
+    setNewLead((current) => ({ ...current, [field]: value }));
+    setFormErrors((current) => ({ ...current, [field]: undefined }));
+    setSaveError('');
   };
 
   const statusCounts = useMemo(() => STATUS_OPTIONS.map((option) => ({
     ...option,
     count: leads.filter((lead) => lead.status === option.value).length,
   })), [leads]);
+  const overviewCards = [
+    { label: 'Total leads', value: leads.length, detail: 'All contacts in your list', icon: Users, tone: 'bg-primary/10 text-primary' },
+    { label: 'New leads', value: leads.filter((lead) => lead.status === 'new').length, detail: 'Ready for a first conversation', icon: UserPlus, tone: 'bg-info-wash text-info' },
+    { label: 'Responded', value: leads.filter((lead) => lead.status === 'responded').length, detail: 'Contacts who have replied', icon: MessageCircle, tone: 'bg-success-wash text-success' },
+    { label: 'High-scoring leads', value: leads.filter((lead) => (lead.salesAssessments?.[0]?.leadScore ?? -1) >= 75).length, detail: 'Latest AI score of 75 or above', icon: Sparkles, tone: 'bg-warning-wash text-warning' },
+  ];
   const filteredLeads = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
     return leads.filter((lead) => {
@@ -231,9 +301,9 @@ export default function LeadsPage() {
     });
   }, [leads, searchQuery, statusFilter, sortBy]);
   const hasActiveFilters = Boolean(searchQuery.trim() || statusFilter !== 'all');
-  const pageCount = Math.ceil(filteredLeads.length / LEADS_PER_PAGE);
+  const pageCount = Math.ceil(filteredLeads.length / pageSize);
   const currentPage = Math.min(page, Math.max(pageCount, 1));
-  const visibleLeads = filteredLeads.slice((currentPage - 1) * LEADS_PER_PAGE, currentPage * LEADS_PER_PAGE);
+  const visibleLeads = filteredLeads.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const clearFilters = () => { setSearchQuery(''); setStatusFilter('all'); setPage(1); };
 
   return (
@@ -255,6 +325,18 @@ export default function LeadsPage() {
           </div>
         }
       />
+
+      {!loadError && (
+        <section aria-label="Lead overview" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {overviewCards.map(({ label, value, detail, icon: Icon, tone }) => (
+            <div key={label} className="min-w-0 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
+              <div className="mb-3 flex items-start justify-between gap-2"><p className="text-xs font-semibold leading-5 text-muted-foreground sm:text-sm">{label}</p><span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', tone)}><Icon size={16} aria-hidden="true" /></span></div>
+              {loading ? <div className="my-1 h-8 w-12 animate-pulse rounded bg-muted motion-reduce:animate-none" aria-label="Loading count" /> : <p className="text-3xl font-bold tracking-tight text-foreground tabular-nums">{value}</p>}
+              <p className="mt-2 text-xs leading-5 text-muted-foreground">{detail}</p>
+            </div>
+          ))}
+        </section>
+      )}
 
       <LeadImportDialog
         open={showImport}
@@ -330,10 +412,17 @@ export default function LeadsPage() {
               {hasActiveFilters && <button type="button" onClick={clearFilters} className="inline-flex min-h-8 items-center gap-1 font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"><X size={13} aria-hidden="true" /> Clear filters</button>}
             </div>
           )}
+          {hasActiveFilters && (
+            <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Active lead filters">
+              <span className="text-xs font-medium text-muted-foreground">Filtered by:</span>
+              {searchQuery.trim() && <button type="button" onClick={() => { setSearchQuery(''); setPage(1); }} aria-label={`Remove search filter: ${searchQuery.trim()}`} className="inline-flex min-h-10 max-w-full items-center gap-2 rounded-lg border border-border bg-muted/60 px-3 text-xs font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"><span className="truncate">Search: {searchQuery.trim()}</span><X size={13} className="shrink-0" aria-hidden="true" /></button>}
+              {statusFilter !== 'all' && <button type="button" onClick={() => { setStatusFilter('all'); setPage(1); }} aria-label="Remove status filter" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-muted/60 px-3 text-xs font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">Status: {STATUS_OPTIONS.find((option) => option.value === statusFilter)?.label}<X size={13} aria-hidden="true" /></button>}
+            </div>
+          )}
         </div>
 
         {loading ? (
-          <LoadingState label="Loading leads…" />
+          <LeadListLoading />
         ) : loadError ? (
           <div className="p-4">
             <ErrorState message={loadError} onRetry={fetchLeads} />
@@ -372,11 +461,11 @@ export default function LeadsPage() {
           />
         ) : (
           <div>
-            <Table className="responsive-table">
+            <Table className="responsive-table lead-directory-table">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="px-6 py-3 text-xs uppercase tracking-wider text-muted-foreground">Lead</TableHead>
-                  <TableHead className="px-6 py-3 text-xs uppercase tracking-wider text-muted-foreground">Email</TableHead>
+                  <TableHead className="px-6 py-3 text-xs uppercase tracking-wider text-muted-foreground">Contact</TableHead>
                   <TableHead className="px-6 py-3 text-xs uppercase tracking-wider text-muted-foreground">Status</TableHead>
                   <TableHead className="px-6 py-3 text-xs uppercase tracking-wider text-muted-foreground">AI Score</TableHead>
                   <TableHead className="px-6 py-3 text-xs uppercase tracking-wider text-muted-foreground">Created</TableHead>
@@ -393,32 +482,35 @@ export default function LeadsPage() {
 
                   return (
                     <TableRow key={lead.id} className="group/row">
-                      <TableCell className="px-6 py-3.5 whitespace-normal" data-label="Lead">
+                      <TableCell className="px-6 py-3.5 whitespace-normal md:min-w-44" data-label="Lead">
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
                             <User size={16} />
                           </div>
                           <div className="min-w-0">
                             <Link href={`/leads/${lead.id}`} className="block truncate rounded-sm font-semibold text-foreground transition hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                              {lead.name}
+                              <SearchMatch text={lead.name} query={searchQuery} />
                             </Link>
                             {showCompanyLine && (
-                              <div className="truncate text-xs text-muted-foreground">{lead.company}</div>
+                              <div className="truncate text-xs text-muted-foreground" title={lead.company}><SearchMatch text={lead.company} query={searchQuery} /></div>
                             )}
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-64 px-6 py-3.5 text-sm whitespace-normal" data-label="Email">
+                      <TableCell className="max-w-64 px-6 py-3.5 text-sm whitespace-normal md:min-w-56" data-label="Contact">
+                        <div className="space-y-1">
                         {lead.email ? (
                           <a
                             href={`mailto:${lead.email}`}
-                            className="break-all rounded-sm text-foreground underline-offset-2 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                            className="flex min-h-9 items-center gap-2 rounded-sm text-foreground underline-offset-2 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                           >
-                            {lead.email}
+                            <Mail size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" /><span className="min-w-0 break-all"><SearchMatch text={lead.email} query={searchQuery} /></span>
                           </a>
                         ) : (
-                          <span className="text-muted-foreground">Not provided</span>
+                          <span className="block text-xs text-muted-foreground">No email added</span>
                         )}
+                        {lead.phone ? <a href={`tel:${lead.phone.replace(/[^+\d]/g, '')}`} className="flex min-h-9 items-center gap-2 rounded-sm text-foreground underline-offset-2 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"><Phone size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" /><span className="min-w-0 break-all tabular-nums md:whitespace-nowrap"><SearchMatch text={lead.phone} query={searchQuery} /></span></a> : <span className="block text-xs text-muted-foreground">No phone added</span>}
+                        </div>
                       </TableCell>
                       <TableCell className="px-6 py-3.5 whitespace-normal" data-label="Status">
                         <div
@@ -441,20 +533,24 @@ export default function LeadsPage() {
                             : <ChevronDown size={12} aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 opacity-70" />}
                         </div>
                       </TableCell>
-                      <TableCell className="px-6 py-3.5 whitespace-normal" data-label="AI Score">
+                      <TableCell className="px-6 py-3.5 whitespace-normal md:min-w-44" data-label="AI Score">
                         {typeof assessment?.leadScore === 'number' ? (
+                          <div className="min-w-0 space-y-2">
                           <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ring-1 ring-inset', scoreClass(assessment.leadScore))}>
-                            {assessment.leadScore}
+                            {assessment.leadScore}<span className="font-medium opacity-70">/ 100</span>
                             {assessment.priorityTier && (
                               <span className="opacity-70">&middot; {priorityLabel(assessment.priorityTier)}</span>
                             )}
                           </span>
+                          <div role="meter" aria-label={`AI lead score for ${lead.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, assessment.leadScore))} aria-valuetext={`${assessment.leadScore} out of 100`} className="h-1.5 w-full max-w-36 overflow-hidden rounded-full bg-muted"><div className={cn('h-full rounded-full', assessment.leadScore >= 75 ? 'bg-success' : assessment.leadScore >= 50 ? 'bg-warning' : 'bg-error')} style={{ width: `${Math.min(100, Math.max(0, assessment.leadScore))}%` }} /></div>
+                          {assessment.recommendedNextAction && <p title={assessment.recommendedNextAction} className="max-w-48 text-xs leading-5 whitespace-normal text-muted-foreground"><span className="font-semibold text-foreground">Next: </span>{assessment.recommendedNextAction}</p>}
+                          </div>
                         ) : (
                           <span className="text-xs text-muted-foreground">Not scored</span>
                         )}
                       </TableCell>
                       <TableCell className="px-6 py-3.5 text-sm whitespace-normal text-muted-foreground" data-label="Created">
-                        {fmtDate(lead.createdAt)}
+                        <span className="whitespace-nowrap">{fmtDate(lead.createdAt)}</span>
                       </TableCell>
                       <TableCell className="px-6 py-3.5 text-right whitespace-normal" data-label="Actions">
                         <div className="flex items-center justify-end gap-2">
@@ -495,12 +591,17 @@ export default function LeadsPage() {
             </Table>
           </div>
         )}
-        <Pagination
+        {!loading && !loadError && filteredLeads.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-4 py-3">
+            <p role="status" className="text-xs text-muted-foreground tabular-nums">Showing <strong className="text-foreground">{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredLeads.length)}</strong> of {filteredLeads.length} leads</p>
+            <label className="flex min-h-11 items-center gap-2 text-xs font-medium text-muted-foreground">Leads per page<select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-11 rounded-lg border border-border bg-card px-3 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm">{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+          </div>
+        )}
+        {!loading && !loadError && <Pagination
           page={currentPage}
           pageCount={pageCount}
           onPageChange={setPage}
-          summary={`Showing ${filteredLeads.length ? (currentPage - 1) * LEADS_PER_PAGE + 1 : 0}–${Math.min(currentPage * LEADS_PER_PAGE, filteredLeads.length)} of ${filteredLeads.length} leads`}
-        />
+        />}
       </div>
 
       <ConfirmDialog
@@ -519,10 +620,11 @@ export default function LeadsPage() {
         }}
       />
 
-      <Dialog open={showModal} onOpenChange={setShowModal}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+      <Dialog open={showModal} onOpenChange={(open) => { if (!savingLead && !isUploading) { setShowModal(open); setFormErrors({}); setSaveError(''); } }}>
+        <DialogContent showCloseButton={!savingLead && !isUploading} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" onEscapeKeyDown={(event) => { if (savingLead || isUploading) event.preventDefault(); }} onPointerDownOutside={(event) => { if (savingLead || isUploading) event.preventDefault(); }}>
           <DialogHeader>
             <DialogTitle>Create New Lead</DialogTitle>
+            <DialogDescription>Add a contact by hand or fill in details from a PDF. Fields marked “Required” must be completed.</DialogDescription>
           </DialogHeader>
 
           <label htmlFor="lead-pdf-upload" className="relative block cursor-pointer overflow-hidden rounded-xl border border-dashed border-primary/25 bg-primary/[0.04] p-5 transition hover:bg-primary/[0.06] focus-within:ring-2 focus-within:ring-ring/50">
@@ -535,69 +637,94 @@ export default function LeadsPage() {
                 <p className="text-xs text-muted-foreground">Auto-fill form fields using AI document analysis</p>
               </div>
             </div>
-            <input id="lead-pdf-upload" type="file" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" accept=".pdf,application/pdf" onChange={handlePdfUpload} disabled={isUploading} />
+            <input id="lead-pdf-upload" type="file" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" accept=".pdf,application/pdf" onChange={handlePdfUpload} disabled={isUploading || savingLead} aria-label="Choose a PDF to fill in lead details" aria-describedby={pdfFeedback ? 'lead-pdf-feedback' : undefined} />
           </label>
 
-          <form onSubmit={handleAddLead} className="space-y-4">
+          {pdfFeedback && (
+            <div id="lead-pdf-feedback" role={pdfFeedback.state === 'error' ? 'alert' : 'status'} className={cn('flex min-w-0 items-start gap-2 rounded-lg border p-3 text-xs leading-5', pdfFeedback.state === 'error' ? 'border-error/20 bg-error-wash text-error' : pdfFeedback.state === 'success' ? 'border-success/20 bg-success-wash text-foreground' : 'border-border bg-muted/50 text-muted-foreground')}>
+              {pdfFeedback.state === 'loading' ? <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : pdfFeedback.state === 'success' ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-success" aria-hidden="true" /> : <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />}
+              <div className="min-w-0"><p className="flex items-center gap-1.5 font-semibold"><FileText size={13} className="shrink-0" aria-hidden="true" /><span className="break-all">{pdfFeedback.name}</span></p><p>{pdfFeedback.message}</p></div>
+            </div>
+          )}
+
+          <form ref={formRef} onSubmit={handleAddLead} noValidate className="space-y-4" aria-busy={savingLead || isUploading}>
+            {saveError && <ErrorState message={saveError} />}
+            <fieldset disabled={savingLead || isUploading} className="min-w-0 space-y-4 disabled:opacity-60">
+            <legend className="sr-only">Lead contact details</legend>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <label htmlFor="lead-contact-name" className="text-sm font-medium text-muted-foreground">Contact Name</label>
+                <label htmlFor="lead-contact-name" className="flex flex-wrap items-center justify-between gap-1 text-sm font-medium text-foreground">Contact Name <span className="text-xs font-normal text-muted-foreground">Required</span></label>
                 <Input
                   id="lead-contact-name"
                   type="text"
                   placeholder="John Doe"
                   value={newLead.name}
-                  onChange={(e) => setNewLead({ ...newLead, name: e.target.value })}
+                  autoComplete="name"
+                  onChange={(e) => updateLeadField('name', e.target.value)}
+                  aria-invalid={Boolean(formErrors.name)}
+                  aria-describedby={formErrors.name ? 'lead-name-error' : undefined}
                   required
                 />
+                {formErrors.name && <p id="lead-name-error" role="alert" className="text-xs text-error">{formErrors.name}</p>}
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="lead-company-name" className="text-sm font-medium text-muted-foreground">Company Name</label>
+                <label htmlFor="lead-company-name" className="flex flex-wrap items-center justify-between gap-1 text-sm font-medium text-foreground">Company Name <span className="text-xs font-normal text-muted-foreground">Required</span></label>
                 <Input
                   id="lead-company-name"
                   type="text"
                   placeholder="Security Ops Inc"
                   value={newLead.company}
-                  onChange={(e) => setNewLead({ ...newLead, company: e.target.value })}
+                  autoComplete="organization"
+                  onChange={(e) => updateLeadField('company', e.target.value)}
+                  aria-invalid={Boolean(formErrors.company)}
+                  aria-describedby={formErrors.company ? 'lead-company-error' : undefined}
                   required
                 />
+                {formErrors.company && <p id="lead-company-error" role="alert" className="text-xs text-error">{formErrors.company}</p>}
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="lead-email" className="text-sm font-medium text-muted-foreground">Email Address</label>
+              <label htmlFor="lead-email" className="flex items-center justify-between gap-1 text-sm font-medium text-foreground">Email Address <span className="text-xs font-normal text-muted-foreground">Optional</span></label>
               <Input
                 id="lead-email"
                 type="email"
                 placeholder="john@securityops.com"
                 value={newLead.email}
-                onChange={(e) => setNewLead({ ...newLead, email: e.target.value })}
+                autoComplete="email"
+                onChange={(e) => updateLeadField('email', e.target.value)}
+                aria-invalid={Boolean(formErrors.email)}
+                aria-describedby={formErrors.email ? 'lead-email-error' : undefined}
               />
+              {formErrors.email && <p id="lead-email-error" role="alert" className="text-xs text-error">{formErrors.email}</p>}
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="lead-phone" className="text-sm font-medium text-muted-foreground">Phone Number</label>
+              <label htmlFor="lead-phone" className="flex items-center justify-between gap-1 text-sm font-medium text-foreground">Phone Number <span className="text-xs font-normal text-muted-foreground">Optional</span></label>
               <Input
                 id="lead-phone"
                 type="tel"
                 inputMode="tel"
                 placeholder="+14155551234"
                 value={newLead.phone}
-                onChange={(e) => setNewLead({ ...newLead, phone: sanitizePhoneIntl(e.target.value) })}
+                autoComplete="tel"
+                onChange={(e) => updateLeadField('phone', sanitizePhoneIntl(e.target.value))}
+                aria-describedby="lead-phone-hint"
               />
-              <p className="text-xs text-muted-foreground">
+              <p id="lead-phone-hint" className="text-xs text-muted-foreground">
                 Include the country code so the number can be dialed from Sales Calls.
               </p>
             </div>
+            </fieldset>
 
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={() => setShowModal(false)} disabled={savingLead}>
+            <DialogFooter sticky className="mt-6">
+              <Button type="button" variant="outline" onClick={() => { setShowModal(false); setFormErrors({}); setSaveError(''); }} disabled={savingLead || isUploading}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={savingLead || isUploading}>
+              <Button type="submit" disabled={savingLead || isUploading} aria-busy={savingLead}>
                 {savingLead ? <><Loader2 size={16} className="animate-spin" aria-hidden="true" /> Saving...</> : 'Save Lead'}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

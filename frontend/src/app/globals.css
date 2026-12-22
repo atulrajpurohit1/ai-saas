@@ -487,18 +487,23 @@ select.text-white {
 }
 
 @media (max-width: 767px) {
-  .responsive-table.client-directory-table {
+  .responsive-table.client-directory-table,
+  .responsive-table.lead-directory-table {
     display: block;
   }
 
   /* Client identity and contact details need the full card width on phones. */
   .responsive-table.client-directory-table td[data-label='Client'],
-  .responsive-table.client-directory-table td[data-label='Contact'] {
+  .responsive-table.client-directory-table td[data-label='Contact'],
+  .responsive-table.lead-directory-table td[data-label='Lead'],
+  .responsive-table.lead-directory-table td[data-label='Contact'] {
     display: block;
   }
 
   .responsive-table.client-directory-table td[data-label='Client']::before,
-  .responsive-table.client-directory-table td[data-label='Contact']::before {
+  .responsive-table.client-directory-table td[data-label='Contact']::before,
+  .responsive-table.lead-directory-table td[data-label='Lead']::before,
+  .responsive-table.lead-directory-table td[data-label='Contact']::before {
     display: block;
     margin-bottom: 0.5rem;
   }
