@@ -14,6 +14,13 @@ export function buildCsv(headers: string[], rows: Array<Array<string | number | 
   ].join('\r\n');
 }
 
+/** Export text as spreadsheet cells, including names that start with = or +. */
+export function buildSpreadsheetCsv(headers: string[], rows: Array<Array<string | number | boolean | null | undefined>>) {
+  return buildCsv(headers, rows.map((row) => row.map((value) =>
+    typeof value === 'string' && (/^\s*[=+\-@]/.test(value) || /^[\t\r\n]/.test(value)) ? `'${value}` : value,
+  )));
+}
+
 export function downloadTextFile(filename: string, content: string, type = 'text/csv;charset=utf-8') {
   const url = window.URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');

@@ -1,7 +1,7 @@
 'use client';
 
 import { formatDate as fmtDate } from '@/lib/format';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
@@ -14,6 +14,8 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import SearchField from '@/components/SearchField';
+import OverviewFilters from '@/components/OverviewFilters';
+import Pagination from '@/components/Pagination';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { branchParams, BranchSummary } from '@/lib/branches';
@@ -57,7 +59,9 @@ export default function GuardsPage() {
   const [isEditing, setIsEditing] = useState<string | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [showDeactivated, setShowDeactivated] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('active');
+  const [sortBy, setSortBy] = useState('name');
+  const [page, setPage] = useState(1);
   const [fieldAccess, setFieldAccess] = useState<FieldAccessMap>({});
   const [formData, setFormData] = useState({
     name: '',
@@ -242,13 +246,27 @@ export default function GuardsPage() {
     }
   };
 
-  const deactivatedCount = guards.filter((guard) => guard.deactivatedAt).length;
-
-  const filteredGuards = guards.filter(
-    (guard) =>
-      (showDeactivated || !guard.deactivatedAt) &&
-      (!searchQuery || guard.name.toLowerCase().includes(searchQuery.toLowerCase())),
-  );
+  const activeGuards = guards.filter((guard) => !guard.deactivatedAt);
+  const guardOverview = [
+    { key: 'active', label: 'Active guards', count: activeGuards.length, detail: 'Your current team', icon: ShieldCheck },
+    { key: 'available', label: 'Available', count: activeGuards.filter((guard) => (guard.availability?.status || 'available') === 'available').length, detail: 'Marked as available', icon: UserCheck },
+    { key: 'unavailable', label: 'Unavailable', count: activeGuards.filter((guard) => (guard.availability?.status || 'available') !== 'available').length, detail: 'Marked as unavailable', icon: UserX },
+    { key: 'needs-access', label: 'Needs portal access', count: activeGuards.filter((guard) => !guard.canSignIn).length, detail: 'No portal password set', icon: KeyRound },
+    { key: 'deactivated', label: 'Deactivated', count: guards.length - activeGuards.length, detail: 'Previous team members', icon: FileCheck2 },
+  ];
+  const filteredGuards = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    return guards.filter((guard) => {
+      const available = (guard.availability?.status || 'available') === 'available';
+      const matchesStatus = statusFilter === 'deactivated' ? Boolean(guard.deactivatedAt) : !guard.deactivatedAt &&
+        (statusFilter === 'active' || (statusFilter === 'available' && available) ||
+          (statusFilter === 'unavailable' && !available) || (statusFilter === 'needs-access' && !guard.canSignIn));
+      return matchesStatus && (!query || [guard.name, guard.phone, guard.email, guard.branch?.name].some((value) => value?.toLocaleLowerCase().includes(query)));
+    }).sort((a, b) => sortBy === 'newest' ? Date.parse(b.createdAt) - Date.parse(a.createdAt) : a.name.localeCompare(b.name));
+  }, [guards, searchQuery, statusFilter, sortBy]);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredGuards.length / 15)));
+  const visibleGuards = filteredGuards.slice((currentPage - 1) * 15, currentPage * 15);
+  const clearFilters = () => { setSearchQuery(''); setStatusFilter('active'); setPage(1); };
 
   return (
     <DashboardLayout requiredModule="GUARD_TOUR">
@@ -268,28 +286,29 @@ export default function GuardsPage() {
         }
       />
 
+      {!loading && !error && guards.length > 0 && <OverviewFilters label="Guard team overview" items={guardOverview} value={statusFilter} onChange={(value) => { setStatusFilter(value); setPage(1); }} />}
+
       <div className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-card shadow-sm">
         <div className="border-b border-border p-4">
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_240px]">
+          <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_200px_200px]">
             <SearchField
               value={searchQuery}
-              onChange={setSearchQuery}
-              placeholder="Search guards..."
-              className="w-full sm:max-w-sm"
+              onChange={(value) => { setSearchQuery(value); setPage(1); }}
+              label="Search guards"
+              placeholder="Search name, email, phone, or branch"
+              className="w-full"
             />
-            <BranchSelect value={selectedBranchId} onChange={setSelectedBranchId} label="Filter Branch" />
-          </div>
-          {deactivatedCount > 0 && (
-            <label className="mt-3 inline-flex items-center gap-2 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={showDeactivated}
-                onChange={(e) => setShowDeactivated(e.target.checked)}
-                className="h-4 w-4 rounded border-input"
-              />
-              Show deactivated guards ({deactivatedCount})
+            <BranchSelect value={selectedBranchId} onChange={(value) => { setSelectedBranchId(value); setPage(1); }} label="Filter Branch" />
+            <label className="block space-y-1"><span className="text-eyebrow">Sort guards</span>
+              <select value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }} className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <option value="name">Name A to Z</option><option value="newest">Newest first</option>
+              </select>
             </label>
-          )}
+          </div>
+          {!loading && !error && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+            <p role="status">Showing {filteredGuards.length} of {guards.length} guards</p>
+            {(searchQuery.trim() || statusFilter !== 'active') && <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>}
+          </div>}
         </div>
 
         {loading ? (
@@ -319,9 +338,8 @@ export default function GuardsPage() {
           <EmptyState
             icon={Search}
             title="No matching guards"
-            description={
-              searchQuery ? 'Try a different search term.' : 'All guards here are deactivated. Tick "Show deactivated guards" to see them.'
-            }
+            description="Try a different search or choose another guard status above."
+            action={(searchQuery.trim() || statusFilter !== 'active') ? <Button variant="outline" onClick={clearFilters}>Clear filters</Button> : undefined}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -341,7 +359,7 @@ export default function GuardsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredGuards.map((guard) => {
+                {visibleGuards.map((guard) => {
                   const availability = guard.availability?.status || 'available';
                   return (
                     <TableRow key={guard.id}>
@@ -475,6 +493,8 @@ export default function GuardsPage() {
           </div>
         )}
       </div>
+
+      {!loading && !error && <Pagination page={currentPage} pageCount={Math.ceil(filteredGuards.length / 15)} onPageChange={setPage} summary={`Showing ${(currentPage - 1) * 15 + 1}-${Math.min(currentPage * 15, filteredGuards.length)} of ${filteredGuards.length} guards`} />}
 
       <Dialog open={showModal} onOpenChange={setShowModal}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">

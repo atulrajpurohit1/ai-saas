@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import AiPlanNotice from '@/components/AiPlanNotice';
-import RfpEditor from '@/components/RfpEditor';
+import RfpEditor from '@/components/LazyRfpEditor';
 import RfpLogoUploadField from '@/components/RfpLogoUploadField';
 import DateField from '@/components/DateField';
 import { getApiErrorMessage } from '@/lib/api-error';

@@ -126,20 +126,6 @@ export default function CommandPalette({ open, onOpenChange, onPlanAction }: Com
     router.push(item.href);
   };
 
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        onOpenChange(!open);
-      }
-      if (event.key === 'Escape' && open) {
-        onOpenChange(false);
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [open, onOpenChange]);
-
   // Keep the active row scrolled into view.
   useEffect(() => {
     const node = listRef.current?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`);

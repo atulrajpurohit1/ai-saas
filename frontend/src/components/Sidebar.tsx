@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LogOut, X, Search, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { getBranding } from '@/lib/branding';
 import { cn } from '@/lib/utils';
 import { DASHBOARD_LINK, NAV_GROUPS, type NavLink } from '@/lib/nav-links';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -13,20 +12,20 @@ import { BRAND_NAME } from '@/lib/brand';
 const SIDEBAR_SCROLL_KEY = 'ai-saas-sidebar-scroll-top';
 
 interface SidebarProps {
+  companyName?: string | null;
+  logoUrl?: string | null;
   isOpen?: boolean;
   onClose?: () => void;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
 }
 
-export default function Sidebar({ isOpen = false, onClose, collapsed = false, onToggleCollapsed }: SidebarProps) {
+export default function Sidebar({ companyName, logoUrl, isOpen = false, onClose, collapsed = false, onToggleCollapsed }: SidebarProps) {
   const pathname = usePathname();
   const { user, logout, canAny } = useAuth();
   const navRef = useRef<HTMLElement | null>(null);
   const asideRef = useRef<HTMLElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [companyName, setCompanyName] = useState<string | null>(null);
   const [navQuery, setNavQuery] = useState('');
 
   useEffect(() => {
@@ -66,18 +65,6 @@ export default function Sidebar({ isOpen = false, onClose, collapsed = false, on
       first.focus();
     }
   };
-
-  useEffect(() => {
-    getBranding()
-      .then((branding) => {
-        setLogoUrl(branding.logo_url || null);
-        setCompanyName(branding.company_name || null);
-      })
-      .catch(() => {
-        // Roles without branding.view (or a network hiccup) just keep the
-        // default wordmark below - not worth surfacing an error for this.
-      });
-  }, []);
 
   const toggleCollapsed = () => {
     setNavQuery('');

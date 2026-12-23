@@ -2,6 +2,7 @@
 
 import { formatDateTime as fmtDateTime } from '@/lib/format';
 import React, { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import DashboardLayout from '@/components/DashboardLayout';
 import ErrorState from '@/components/ErrorState';
 import DateField from '@/components/DateField';
@@ -30,7 +31,6 @@ import {
   revokeWebhook,
   rotateWebhookSecret,
 } from '@/lib/integrations';
-import LeadImportDialog from '@/components/LeadImportDialog';
 import CrmConnectDialog from '@/components/CrmConnectDialog';
 import TableScroll from '@/components/TableScroll';
 import {
@@ -48,6 +48,8 @@ import {
   Unplug,
   Webhook,
 } from 'lucide-react';
+
+const LeadImportDialog = dynamic(() => import('@/components/LeadImportDialog'));
 
 function formatDate(value?: string | null) {
   if (!value) return 'Never';
@@ -437,7 +439,7 @@ export default function IntegrationsPage() {
             </div>
           </section>
 
-          <LeadImportDialog open={showCsvImport} onOpenChange={setShowCsvImport} />
+          {showCsvImport && <LeadImportDialog open={showCsvImport} onOpenChange={setShowCsvImport} />}
           <CrmConnectDialog
             open={showCrmConnect}
             onOpenChange={setShowCrmConnect}

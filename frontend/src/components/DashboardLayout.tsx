@@ -2,8 +2,8 @@
 
 import React, { Suspense, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import Sidebar from '@/components/Sidebar';
-import CommandPalette from '@/components/CommandPalette';
 import { useAuth, type User } from '@/context/AuthContext';
 import { getBranding } from '@/lib/branding';
 import BrandMark from '@/components/BrandMark';
@@ -20,6 +20,8 @@ import {
   serviceForPath,
 } from '@/lib/entitlements';
 import { DASHBOARD_LINK, NAV_GROUPS } from '@/lib/nav-links';
+
+const CommandPalette = dynamic(() => import('@/components/CommandPalette'));
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -134,7 +136,8 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [planAction, setPlanAction] = useState<{ feature: string; service: ServiceModuleKey | null } | null>(null);
   const [companyName, setCompanyName] = useState<string | null>(null);
-  // Mirrors the (⌘K | Ctrl+K) binding in CommandPalette. Resolved after mount
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  // Matches the (⌘K | Ctrl+K) binding below. Resolved after mount
   // from the real platform so the hint matches the key the viewer presses,
   // rather than always showing the Mac glyph. Defaults to the Ctrl form so
   // SSR and the first paint agree (no hydration mismatch).
@@ -148,6 +151,20 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
     if (typeof window === 'undefined') return;
     setSidebarCollapsed(window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1');
     setIsMac(/mac|iphone|ipad|ipod/i.test(navigator.userAgent));
+  }, []);
+
+  // Keep the shortcut available before the search dialog's code is loaded.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      } else if (event.key === 'Escape') {
+        setPaletteOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
   }, []);
 
   useEffect(() => {
@@ -185,6 +202,7 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
     getBranding()
       .then((branding) => {
         setCompanyName(branding.company_name || null);
+        setLogoUrl(branding.logo_url || null);
       })
       .catch(() => {
         // Roles without branding.view just keep the tenant-name fallback below.
@@ -345,6 +363,8 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
       </div>
 
       <Sidebar
+        companyName={companyName}
+        logoUrl={logoUrl}
         isOpen={sidebarOpen}
         onClose={closeMobileNavigation}
         collapsed={sidebarCollapsed}
@@ -412,11 +432,11 @@ export default function DashboardLayout({ children, allowedRoles, requiredPermis
         </nav>
       )}
 
-      <CommandPalette
+      {paletteOpen && <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         onPlanAction={(feature, href) => setPlanAction({ feature, service: serviceForPath(href) })}
-      />
+      />}
       <ModuleWelcomeDialog module={welcomeModule} />
       <PlanActionDialog action={planAction} onClose={() => setPlanAction(null)} />
       {/* useSearchParams suspends on statically prerendered pages. */}

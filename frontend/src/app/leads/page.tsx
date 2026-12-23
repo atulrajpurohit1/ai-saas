@@ -1,8 +1,9 @@
 'use client';
 
-import { formatDate as fmtDate } from '@/lib/format';
+import { formatDate as fmtDate, formatEnumLabel } from '@/lib/format';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import DashboardLayout from '@/components/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import EmptyState from '@/components/EmptyState';
@@ -22,12 +23,14 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import api from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { buildSpreadsheetCsv, downloadTextFile } from '@/lib/csv';
 import { cn } from '@/lib/utils';
 import { sanitizePhoneIntl, validateEmail } from '@/lib/validation';
 import { useNewIntent } from '@/hooks/useNewIntent';
-import { Plus, Search, User, Upload, Loader2, Users, Trash2, FileUp, X, ChevronDown, ArrowDownUp, Mail, Phone, Sparkles, MessageCircle, UserPlus, CheckCircle2, FileText, AlertCircle } from 'lucide-react';
-import LeadImportDialog from '@/components/LeadImportDialog';
+import { Plus, Search, User, Upload, Loader2, Users, Trash2, FileUp, X, ChevronDown, ArrowDownUp, Mail, Phone, Sparkles, MessageCircle, UserPlus, CheckCircle2, FileText, AlertCircle, Download } from 'lucide-react';
 import { toast } from 'sonner';
+
+const LeadImportDialog = dynamic(() => import('@/components/LeadImportDialog'));
 
 interface Lead {
   id: string;
@@ -305,6 +308,15 @@ export default function LeadsPage() {
   const currentPage = Math.min(page, Math.max(pageCount, 1));
   const visibleLeads = filteredLeads.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const clearFilters = () => { setSearchQuery(''); setStatusFilter('all'); setPage(1); };
+  const exportLeads = () => {
+    if (loading || loadError || filteredLeads.length === 0) return;
+    const csv = buildSpreadsheetCsv(
+      ['Name', 'Company', 'Email', 'Phone', 'Status', 'Created date'],
+      filteredLeads.map((lead) => [lead.name, lead.company, lead.email, lead.phone, formatEnumLabel(lead.status), fmtDate(lead.createdAt)]),
+    );
+    downloadTextFile(`leads-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${csv}`);
+    toast.success(`Exported ${filteredLeads.length} ${filteredLeads.length === 1 ? 'lead' : 'leads'}.`);
+  };
 
   return (
     <DashboardLayout requiredModule="LEAD_GEN">
@@ -314,6 +326,10 @@ export default function LeadsPage() {
         icon={Users}
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={exportLeads} disabled={loading || Boolean(loadError) || filteredLeads.length === 0} title="Download all leads matching the current search and status filter">
+              <Download size={16} />
+              Export leads
+            </Button>
             <Button variant="outline" onClick={() => setShowImport(true)}>
               <FileUp size={16} />
               Import from CRM
@@ -338,11 +354,11 @@ export default function LeadsPage() {
         </section>
       )}
 
-      <LeadImportDialog
+      {showImport && <LeadImportDialog
         open={showImport}
         onOpenChange={setShowImport}
         onImported={fetchLeads}
-      />
+      />}
 
       <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
         <div className="border-b border-border bg-card p-4 sm:p-5">

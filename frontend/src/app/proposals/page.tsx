@@ -1,13 +1,18 @@
 'use client';
 
 import { formatDate as fmtDate } from '@/lib/format';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import ReactMarkdown from 'react-markdown';
+import dynamic from 'next/dynamic';
 import DashboardLayout from '@/components/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import SearchField from '@/components/SearchField';
+import Pagination from '@/components/Pagination';
+import OverviewFilters from '@/components/OverviewFilters';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import StatusBadge from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,7 +34,14 @@ import {
   Pencil,
   Save,
   X,
+  Search,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
+
+const ReactMarkdown = dynamic(() => import('react-markdown'), {
+  loading: () => <LoadingState label="Loading proposal preview..." />,
+});
 
 interface Lead {
   id: string;
@@ -73,6 +85,13 @@ export default function ProposalsPage() {
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
+  const [page, setPage] = useState(1);
+  const [deleteTarget, setDeleteTarget] = useState<Proposal | null>(null);
+  const deleteInFlight = useRef(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
@@ -113,13 +132,16 @@ export default function ProposalsPage() {
   };
 
   const fetchData = async () => {
+    setLoading(true);
+    setLoadError('');
     try {
       const [pRes, lRes, cRes] = await Promise.allSettled([
         api.get('proposals'),
         api.get('leads'),
         fetchClients(),
       ]);
-      if (pRes.status === 'fulfilled') setProposals(pRes.value.data);
+      if (pRes.status === 'fulfilled') setProposals(Array.isArray(pRes.value.data) ? pRes.value.data : []);
+      else setLoadError(getApiErrorMessage(pRes.reason, 'Could not load proposals. Please try again.'));
       if (lRes.status === 'fulfilled') setLeads(lRes.value.data);
       if (cRes.status === 'rejected') console.error('Failed to fetch clients', cRes.reason);
     } catch (err) {
@@ -311,11 +333,33 @@ export default function ProposalsPage() {
     }
   };
 
-  const getLeadInfo = (proposal: Proposal) => proposal.lead ?? leads.find((l) => l.id === proposal.leadId);
+  const leadsById = useMemo(() => new Map(leads.map((lead) => [lead.id, lead])), [leads]);
+  const getLeadInfo = (proposal: Proposal) => proposal.lead ?? leadsById.get(proposal.leadId ?? '');
+  const filteredProposals = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    return proposals.filter((proposal) => {
+      const lead = proposal.lead ?? leadsById.get(proposal.leadId ?? '');
+      return (statusFilter === 'all' || proposal.status.toLowerCase() === statusFilter) &&
+        (!query || [proposal.title, lead?.name, lead?.company, proposal.client?.name, proposal.client?.companyName]
+          .some((text) => text?.toLocaleLowerCase().includes(query)));
+    }).sort((a, b) => sortBy === 'title' ? a.title.localeCompare(b.title) :
+      (sortBy === 'oldest' ? 1 : -1) * (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()));
+  }, [proposals, leadsById, searchQuery, statusFilter, sortBy]);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredProposals.length / 12)));
+  const visibleProposals = filteredProposals.slice((currentPage - 1) * 12, currentPage * 12);
+  const clearFilters = () => { setSearchQuery(''); setStatusFilter('all'); setPage(1); };
+  const proposalOverview = [
+    { key: 'all', label: 'All proposals', detail: 'Your full proposal library', icon: FileText },
+    { key: 'draft', label: 'Drafts', detail: 'Ready for your review', icon: Pencil },
+    { key: 'sent', label: 'Shared', detail: 'Sent to client portals', icon: Send },
+    { key: 'approved', label: 'Approved', detail: 'Accepted by your clients', icon: CheckCircle2 },
+    { key: 'rejected', label: 'Rejected', detail: 'Review client feedback', icon: XCircle },
+  ].map((item) => ({ ...item, count: item.key === 'all' ? proposals.length : proposals.filter((p) => p.status.toLowerCase() === item.key).length }));
 
-  const handleDeleteProposal = async (proposalId: string, title: string) => {
-    if (!confirm(`Delete proposal "${title}"? This can't be undone.`)) return;
-
+  const handleDeleteProposal = async () => {
+    if (!deleteTarget || deleteInFlight.current) return;
+    const proposalId = deleteTarget.id;
+    deleteInFlight.current = true;
     setDeletingId(proposalId);
     try {
       await api.delete(`proposals/${proposalId}`);
@@ -325,11 +369,13 @@ export default function ProposalsPage() {
         setSelectedProposal(null);
       }
       toast.success('Proposal deleted.');
+      setDeleteTarget(null);
     } catch (err) {
       console.error(err);
       toast.error(getApiErrorMessage(err, 'Failed to delete proposal.'));
     } finally {
       setDeletingId(null);
+      deleteInFlight.current = false;
     }
   };
 
@@ -346,10 +392,32 @@ export default function ProposalsPage() {
         }
       />
 
+      {!loading && !loadError && proposals.length > 0 && (
+        <>
+          <OverviewFilters label="Proposal overview" items={proposalOverview} value={statusFilter} onChange={(value) => { setStatusFilter(value); setPage(1); }} />
+          <div className="mb-5 rounded-2xl border border-border bg-card p-4 shadow-sm">
+            <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_200px]">
+              <SearchField value={searchQuery} onChange={(value) => { setSearchQuery(value); setPage(1); }} label="Search proposals" placeholder="Search title, lead, client, or company" />
+              <label className="block space-y-1"><span className="text-eyebrow">Sort proposals</span>
+                <select value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }} className={selectClass}>
+                  <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="title">Title A to Z</option>
+                </select>
+              </label>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+              <p role="status">Showing {filteredProposals.length} of {proposals.length} proposals</p>
+              {(searchQuery.trim() || statusFilter !== 'all') && <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>}
+            </div>
+          </div>
+        </>
+      )}
+
       {loading ? (
         <div className="rounded-[var(--radius-lg)] border border-border bg-card shadow-sm">
           <LoadingState label="Loading proposals..." />
         </div>
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={fetchData} />
       ) : proposals.length === 0 ? (
         <EmptyState
           icon={Sparkles}
@@ -362,9 +430,11 @@ export default function ProposalsPage() {
             </Button>
           }
         />
+      ) : filteredProposals.length === 0 ? (
+        <EmptyState icon={Search} title="No matching proposals" description="Try another name or status to find the proposal you need." action={<Button variant="outline" onClick={clearFilters}>Clear filters</Button>} />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {proposals.map((p) => {
+          {visibleProposals.map((p) => {
             const lead = getLeadInfo(p);
             return (
               <div
@@ -436,7 +506,7 @@ export default function ProposalsPage() {
                       variant="ghost"
                       size="icon-sm"
                       className="text-error hover:bg-error-wash hover:text-error"
-                      onClick={() => handleDeleteProposal(p.id, p.title)}
+                      onClick={() => setDeleteTarget(p)}
                       disabled={deletingId === p.id}
                       aria-label="Delete proposal"
                       title="Delete proposal"
@@ -451,6 +521,9 @@ export default function ProposalsPage() {
           })}
         </div>
       )}
+
+      {!loading && !loadError && <Pagination page={currentPage} pageCount={Math.ceil(filteredProposals.length / 12)} onPageChange={setPage} summary={`Showing ${(currentPage - 1) * 12 + 1}-${Math.min(currentPage * 12, filteredProposals.length)} of ${filteredProposals.length} proposals`} />}
+      <ConfirmDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }} title="Delete proposal?" description={<>Permanently delete <strong className="break-words text-foreground">{deleteTarget?.title}</strong>? This cannot be undone.</>} confirmLabel="Delete proposal" destructive loading={deletingId !== null} onConfirm={handleDeleteProposal} />
 
       {/* Share dialog */}
       <Dialog open={showShareModal} onOpenChange={setShowShareModal}>
@@ -608,7 +681,7 @@ export default function ProposalsPage() {
                       variant="outline"
                       size="icon-sm"
                       className="text-error hover:bg-error-wash hover:text-error"
-                      onClick={() => handleDeleteProposal(selectedProposal.id, selectedProposal.title)}
+                      onClick={() => setDeleteTarget(selectedProposal)}
                       disabled={deletingId === selectedProposal.id}
                       aria-label="Delete proposal"
                     >
