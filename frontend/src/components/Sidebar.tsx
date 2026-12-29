@@ -27,6 +27,13 @@ export default function Sidebar({ companyName, logoUrl, isOpen = false, onClose,
   const asideRef = useRef<HTMLElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [navQuery, setNavQuery] = useState('');
+  const [tenantLogoFailed, setTenantLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setTenantLogoFailed(false);
+  }, [logoUrl]);
+
+  const showTenantLogo = Boolean(logoUrl && !tenantLogoFailed);
 
   useEffect(() => {
     setNavQuery('');
@@ -198,12 +205,13 @@ export default function Sidebar({ companyName, logoUrl, isOpen = false, onClose,
             the tenant's own logo where one is set, otherwise the AegisLead mark. */}
         {collapsed && (
           <Link href="/" className="hidden lg:block" aria-label={companyName || BRAND_NAME}>
-            {logoUrl ? (
+            {showTenantLogo ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={logoUrl}
                 alt={companyName || user?.tenantName || 'Company logo'}
                 className="h-8 w-8 object-contain"
+                onError={() => setTenantLogoFailed(true)}
               />
             ) : (
               <BrandMark size="sm" showWordmark={false} />
@@ -214,7 +222,7 @@ export default function Sidebar({ companyName, logoUrl, isOpen = false, onClose,
             by the sidebar rather than by a `truncate` paragraph that
             contributes no intrinsic width of its own. */}
         <div className={cn('min-w-0 flex-1', collapsed && 'lg:hidden')}>
-          {logoUrl ? (
+          {showTenantLogo ? (
             /* A tenant's own logo was capped at h-8 (32px tall). Most uploads
                are wide lockups rather than square marks, so a 32px cap left
                them rendering at well under half the sidebar's width -- small
@@ -226,6 +234,7 @@ export default function Sidebar({ companyName, logoUrl, isOpen = false, onClose,
               src={logoUrl}
               alt={companyName || user?.tenantName || 'Company logo'}
               className="max-h-14 w-full object-contain object-left"
+              onError={() => setTenantLogoFailed(true)}
             />
           ) : (
             <BrandMark
