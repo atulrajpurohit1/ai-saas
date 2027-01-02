@@ -303,27 +303,32 @@ export function buildPricingMarkdown(
   breakdown: boolean,
 ): string {
   const label = billRateTypeInfo(input.type).label;
-  const rate = `${money(result.billRate)}/hour`;
+  const periodWord = input.period === 'week' ? 'week' : 'month';
+
+  // A plain Markdown list, not a table: the proposal viewer renders basic
+  // Markdown only, so a table collapses into raw "|" text. A heading, bold
+  // lines and "- " bullets render cleanly everywhere.
   const lines: string[] = [
     '## Proposed Pricing',
     '',
-    `**${label} bill rate: ${rate}**`,
+    `**${label} service**`,
+    '',
+    `Bill rate: **${money(result.billRate)} per hour**`,
+    '',
+    `Billed on an estimated ${num(input.billableHours)} hours per ${periodWord}.`,
   ];
 
   if (breakdown) {
-    const periodWord = input.period === 'week' ? 'week' : 'month';
     lines.push(
       '',
-      '| Cost component | Per hour |',
-      '| --- | --- |',
-      `| Officer pay | ${money(result.payPerHour)} |`,
-      `| Payroll burden (${num(input.burdenPct)}%) | ${money(result.burdenPerHour)} |`,
-      `| Insurance, equipment & overhead | ${money(result.fixedPerHour)} |`,
-      `| **Total cost** | **${money(result.costPerHour)}** |`,
-      `| Profit (${num(input.marginPct)}% margin) | ${money(result.profitPerHour)} |`,
-      `| **Bill rate** | **${money(result.billRate)}** |`,
+      'How this hourly rate is made up:',
       '',
-      `_Based on ${num(input.billableHours)} billable hours per ${periodWord}._`,
+      `- Officer pay: ${money(result.payPerHour)}`,
+      `- Payroll taxes & benefits (${num(input.burdenPct)}%): ${money(result.burdenPerHour)}`,
+      `- Insurance, equipment & overhead: ${money(result.fixedPerHour)}`,
+      `- **Cost to deliver, per hour: ${money(result.costPerHour)}**`,
+      `- Profit margin (${num(input.marginPct)}%): ${money(result.profitPerHour)}`,
+      `- **Bill rate: ${money(result.billRate)} per hour**`,
     );
   }
 

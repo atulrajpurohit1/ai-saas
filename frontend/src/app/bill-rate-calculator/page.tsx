@@ -285,7 +285,7 @@ export function BillRateCalculatorBody() {
                 prefix="$"
               />
               <Field
-                label="Payroll burden (%)"
+                label="Payroll taxes & benefits (%)"
                 help="Payroll taxes, workers' comp, and benefits as a % on top of pay."
                 value={burdenPct}
                 onChange={setBurdenPct}
@@ -439,7 +439,7 @@ export function BillRateCalculatorBody() {
                     <dl className="space-y-2 text-sm">
                       <Row label="Officer pay" value={money(result.payPerHour)} />
                       <Row
-                        label={`Payroll burden (${toNumber(burdenPct)}%)`}
+                        label={`Payroll taxes & benefits (${toNumber(burdenPct)}%)`}
                         value={money(result.burdenPerHour)}
                       />
                       <Row
@@ -466,6 +466,20 @@ export function BillRateCalculatorBody() {
                   )}
 
                   <div className="space-y-2 pt-1">
+                    <p className="text-xs text-muted-foreground">
+                      The proposal will include{' '}
+                      {showBreakdown ? (
+                        <span className="font-medium text-foreground">
+                          the full cost breakdown (your costs and margin are
+                          shown to the client)
+                        </span>
+                      ) : (
+                        <span className="font-medium text-foreground">
+                          only the bill rate
+                        </span>
+                      )}
+                      . Use the toggle above to change this.
+                    </p>
                     <Button
                       className="w-full"
                       onClick={copyForProposal}
