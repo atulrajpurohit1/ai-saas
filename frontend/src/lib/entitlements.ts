@@ -259,6 +259,7 @@ const ROUTE_SERVICE: Record<string, ServiceModuleKey> = {
   '/leads': 'LEAD_GEN',
   '/deals': 'LEAD_GEN',
   '/proposals': 'LEAD_GEN',
+  '/bill-rate-calculator': 'LEAD_GEN',
   '/prospect-search': 'LEAD_GEN',
   '/rfp': 'LEAD_GEN',
   '/vendors': 'LEAD_GEN',
